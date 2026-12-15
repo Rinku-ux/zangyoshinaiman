@@ -540,6 +540,7 @@ const DIFFICULTIES = [
     },
     {
         name: '社畜エース',
+        bossThrowsPaper: true,
         baseSpeed: 13.6,
         maxHearts: 3,
         spawnInterval: 1.90,
@@ -1332,8 +1333,9 @@ function updateBossActions(dt, danger, groundY) {
         return;
     }
 
-    if (boss.throwCooldown > 0 || boss.throwRelease > 0 || activeBossPaper()) return;
-    const runSpeed = DIFFICULTIES[selectedDifficulty].baseSpeed * getDaySpeedMult();
+    const difficulty = DIFFICULTIES[selectedDifficulty];
+    if (!difficulty.bossThrowsPaper || boss.throwCooldown > 0 || boss.throwRelease > 0 || activeBossPaper()) return;
+    const runSpeed = difficulty.baseSpeed * getDaySpeedMult();
     const gateBuffer = (BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT + 0.65) * runSpeed;
     if (player.x - boss.x < 88 || distance % LAP_DISTANCE > LAP_DISTANCE - gateBuffer) return;
     // すでに出ている前方の障害物と、予告・飛行・ガードの時間を重ねない。
