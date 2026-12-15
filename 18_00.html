@@ -1,0 +1,3436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>絶対に残業させないマン 〜エンドレス18:00脱出劇〜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #0f172a;
+            touch-action: none;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .comic-border {
+            border: 3px solid #0f172a;
+            box-shadow: 0 4px 0 #0f172a;
+        }
+        .comic-btn {
+            border: 3px solid #0f172a;
+            box-shadow: 0 5px 0 #0f172a;
+            transition: transform 0.06s ease, box-shadow 0.06s ease, background-color 0.1s ease;
+        }
+        .comic-btn:active, .comic-btn.pressed {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #0f172a;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+        .animate-pulse-glow {
+            animation: pulseGlow 0.42s infinite ease-in-out;
+        }
+        @keyframes cutIn {
+            0% { transform: translateX(40px) scale(0.92); opacity: 0; }
+            14% { transform: translateX(0) scale(1.04); opacity: 1; }
+            84% { transform: translateX(0) scale(1); opacity: 1; }
+            100% { transform: translateX(-40px) scale(0.96); opacity: 0; }
+        }
+        .animate-cut-in {
+            animation: cutIn 2.2s ease-out forwards;
+        }
+        @keyframes comboPop {
+            0% { transform: scale(1.45); }
+            100% { transform: scale(1); }
+        }
+        .combo-pop {
+            animation: comboPop 0.16s ease-out;
+        }
+        @keyframes dangerBlink {
+            0%, 100% { background-color: rgba(220, 38, 38, 0.95); transform: scale(1); }
+            50% { background-color: rgba(153, 27, 27, 0.98); transform: scale(1.05); }
+        }
+        .animate-danger {
+            animation: dangerBlink 0.35s infinite ease-in-out;
+        }
+        .control-key { display: none; }
+        #btn-guard.rear-guard-prompt {
+            outline: 3px solid #fde68a;
+            outline-offset: 3px;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            #controls button {
+                flex-direction: row;
+                gap: .45rem;
+                padding: .5rem .6rem;
+                font-size: .75rem;
+            }
+            .control-touch { display: none; }
+            .control-key {
+                display: inline-grid;
+                place-items: center;
+                min-width: 1.5rem;
+                height: 1.5rem;
+                border: 1px solid #0f172a;
+                border-radius: .35rem;
+                background: rgba(255, 255, 255, .55);
+                line-height: 1;
+            }
+        }
+        .control-row { padding-bottom: env(safe-area-inset-bottom); }
+        #boss-reaction {
+            --reaction-accent: #ffb3a4;
+            position: absolute;
+            left: calc(100% + 12px);
+            top: -4px;
+            display: flex;
+            align-items: center;
+            width: 190px;
+            overflow: hidden;
+            gap: .45rem;
+            border: 2px solid var(--reaction-accent);
+            border-radius: 16px;
+            background: #421919;
+            box-shadow: 0 4px 0 #0f172a;
+            color: white;
+        }
+        #boss-reaction[hidden] { display: none; }
+        #boss-reaction[data-mood="hit"] {
+            --reaction-accent: #fcd34d;
+            background: #312347;
+        }
+        .boss-face {
+            width: 90px;
+            height: 90px;
+            flex: 0 0 90px;
+            align-self: stretch;
+            background: radial-gradient(ellipse at center, #f87171 0, transparent 72%);
+            background-image: url('./models/boss_faces.png'), radial-gradient(ellipse at center, #f87171 0, transparent 72%);
+            background-size: 200% 100%, 100% 100%;
+            background-position: left center;
+            background-repeat: no-repeat;
+        }
+        #boss-reaction[data-mood="hit"] .boss-face { background-position: right center, left center; }
+        .boss-reaction-name { color: var(--reaction-accent); }
+        @media (max-width: 800px) {
+            #boss-reaction { left: auto; right: 0; top: calc(100% + 7px); width: 162px; }
+            .boss-face { width: 74px; height: 74px; flex-basis: 74px; }
+        }
+        @media (pointer: coarse), (max-width: 640px) {
+            .control-row > div { flex: 2 1 0; min-width: 0; }
+            .control-row > #btn-guard { flex: 1 1 0; min-width: 0; }
+        }
+        @media (max-width: 430px) {
+            #controls button { min-width: 0; padding-inline: .3rem; font-size: .72rem; }
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden bg-slate-900">
+
+    <!-- メインゲームキャンバス -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 上部HUD（プレイ中のみ表示） -->
+    <div id="hud" class="hidden absolute top-0 left-0 right-0 p-2.5 sm:p-4 pointer-events-none flex flex-col gap-1.5 z-10">
+        <div class="flex justify-between items-start gap-2">
+            <!-- 走行距離＆エンドレスDAY・改札ゲージ -->
+            <div class="bg-white/95 backdrop-blur-sm rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 comic-border flex-1 max-w-[270px]">
+                <div class="flex justify-between items-baseline gap-1">
+                    <span id="hud-zone" class="text-[11px] sm:text-xs font-extrabold text-indigo-600 truncate">🏢 DAY 1 オフィス</span>
+                    <span id="hud-dist" class="text-base sm:text-xl font-black text-slate-900 whitespace-nowrap">0 <span class="text-xs font-bold">m</span></span>
+                </div>
+                <div class="relative w-full h-3 bg-slate-200 rounded-full overflow-hidden mt-1 border border-slate-400">
+                    <div id="hud-progress" class="h-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 transition-all duration-75" style="width: 0%"></div>
+                    <div class="absolute top-0 bottom-0 left-1/3 w-[1.5px] bg-white/80"></div>
+                    <div class="absolute top-0 bottom-0 left-2/3 w-[1.5px] bg-white/80"></div>
+                </div>
+                <div class="flex justify-between items-center mt-1 text-[10px] font-extrabold text-slate-500">
+                    <span id="hud-diff-badge">💼 中堅社員</span>
+                    <span id="hud-next-gate" class="text-emerald-700">改札まで 300m</span>
+                    <span id="hud-score" class="text-slate-900 font-black">0 pts</span>
+                </div>
+            </div>
+
+            <!-- 中央：コンボ -->
+            <div class="flex flex-col items-center gap-1">
+                <div id="hud-combo-wrap" class="hidden flex-col items-center bg-slate-900/90 text-amber-300 px-3 py-1 rounded-2xl border-2 border-amber-400 shadow-lg">
+                    <span id="hud-combo" class="text-lg sm:text-2xl font-black leading-none">2 COMBO</span>
+                    <span id="hud-combo-mult" class="text-[10px] font-extrabold text-white">スコア x1.1</span>
+                </div>
+            </div>
+
+            <!-- 右側：定時メンタル（ハート）＆有給ゲージ＆ボタン -->
+            <div class="bg-white/95 backdrop-blur-sm rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 comic-border flex flex-col items-end min-w-[160px] sm:min-w-[205px]">
+                <div class="flex items-center justify-between w-full gap-1.5">
+                    <div id="hud-hearts" class="text-sm sm:text-base tracking-tight">❤️❤️❤️</div>
+                    <div class="flex items-center gap-1 pointer-events-auto">
+                        <button id="btn-mute" title="音量切替" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-full border border-slate-300 font-bold text-slate-700">
+                            🔊
+                        </button>
+                        <button id="btn-pause" title="一時停止 (Esc/P)" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-full border border-slate-300 font-bold text-slate-700">
+                            ⏸
+                        </button>
+                    </div>
+                </div>
+                <!-- 有給休暇無双（フィーバー）ゲージ -->
+                <div class="w-full mt-1.5">
+                    <div class="flex justify-between text-[10px] font-black">
+                        <span id="fever-label" class="text-amber-600">🌺 有給ゲージ</span>
+                        <span id="fever-pct" class="text-slate-600">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-0.5 border border-slate-400">
+                        <div id="hud-fever-bar" class="h-full bg-gradient-to-r from-amber-400 to-pink-500 transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 部長との距離チェイスメーター -->
+        <div class="relative self-center w-full max-w-xs">
+            <div class="bg-slate-900/80 backdrop-blur-xs rounded-full px-3 py-1 border-2 border-slate-950 flex items-center gap-2 shadow-md">
+                <span class="text-[10px] font-black text-rose-400 whitespace-nowrap">👹 上司距離</span>
+                <div class="relative flex-1 h-2 bg-slate-700 rounded-full overflow-hidden">
+                    <div id="hud-boss-bar" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75" style="width: 30%"></div>
+                </div>
+                <span id="hud-boss-dist" class="text-[10px] font-black text-white w-10 text-right">4.5m</span>
+            </div>
+            <div id="boss-reaction" role="status" hidden>
+                <div class="boss-face" aria-hidden="true"></div>
+                <div class="pr-2">
+                    <div class="boss-reaction-name text-[10px] font-black">鬼の部長</div>
+                    <div id="boss-reaction-text" class="text-xs font-black"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- フィーバー突入バナー -->
+        <div id="fever-banner" class="hidden self-center bg-gradient-to-r from-amber-400 via-pink-500 to-amber-400 text-white font-black text-xs sm:text-base px-5 py-1.5 rounded-full comic-border animate-pulse-glow shadow-xl">
+            🌺 有給休暇無双発動！！上司も障害物も吹っ飛ばせ！ 🌺
+        </div>
+
+        <!-- ゾーン・周回切替カットインバナー -->
+        <div id="zone-cutin" class="hidden self-center bg-slate-900/95 text-white font-black text-xs sm:text-base px-6 py-1.5 rounded-full border-2 border-amber-400 shadow-xl text-center">
+            🚪 廊下・EVホール突入！
+        </div>
+    </div>
+
+    <!-- 下部アクションコントローラー（プレイ中のみ表示） -->
+    <div id="controls" class="hidden absolute bottom-0 left-0 right-0 p-2.5 sm:p-4 flex flex-col gap-2 z-10 pointer-events-none">
+        <div class="control-row flex justify-between items-end gap-2.5 w-full max-w-xl mx-auto">
+            <!-- 左側：ジャンプ＆スライディング -->
+            <div class="flex gap-2 flex-1">
+                <button id="btn-jump" class="pointer-events-auto flex-1 py-3 sm:py-3.5 px-2 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
+                    <kbd class="control-key" aria-hidden="true">↑</kbd>
+                    <span class="control-touch text-lg sm:text-2xl leading-none">⬆️</span>
+                    <span>ジャンプ</span>
+                    <span class="control-touch text-[9px] font-extrabold text-slate-700">2段OK</span>
+                </button>
+                <button id="btn-slide" class="pointer-events-auto flex-1 py-3 sm:py-3.5 px-2 rounded-2xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
+                    <kbd class="control-key" aria-hidden="true">↓</kbd>
+                    <span class="control-touch text-lg sm:text-2xl leading-none">⬇️</span>
+                    <span>スライディング</span>
+                    <span class="control-touch text-[9px] font-extrabold text-slate-800">長押し継続</span>
+                </button>
+            </div>
+
+            <!-- 右側：聞こえないフリ（定時バリア） -->
+            <button id="btn-guard" class="pointer-events-auto flex-1 max-w-[190px] py-3 sm:py-3.5 px-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
+                <kbd class="control-key" aria-hidden="true">→</kbd>
+                <span class="control-touch text-lg sm:text-2xl leading-none">🎧</span>
+                <span>聞こえないフリ</span>
+                <span class="control-touch text-[9px] font-extrabold text-slate-800">直前発動で上司へ撃ち返し!</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ポーズオーバーレイ -->
+    <div id="pause-screen" class="hidden absolute inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 z-30">
+        <div class="bg-white rounded-3xl p-6 max-w-xs w-full comic-border text-center flex flex-col gap-3 shadow-2xl">
+            <div class="inline-block mx-auto bg-slate-800 text-white font-black text-xs px-3 py-1 rounded-full">
+                ☕ ちょっと休憩（一時停止）
+            </div>
+            <h2 class="text-2xl font-black text-slate-900">PAUSE</h2>
+            <button id="btn-resume" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg comic-btn">
+                ▶ 退社ダッシュ再開
+            </button>
+            <button id="btn-pause-retry" class="w-full py-2.5 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-sm comic-btn">
+                🔄 最初からやり直す
+            </button>
+            <button id="btn-pause-title" class="w-full py-2.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-sm comic-btn">
+                🏠 タイトルへ戻る
+            </button>
+        </div>
+    </div>
+
+    <!-- タイトルオーバーレイ -->
+    <div id="title-screen" class="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 z-30 overflow-y-auto">
+        <div class="bg-white/95 rounded-3xl p-4 sm:p-6 max-w-md w-full comic-border text-center flex flex-col gap-3 shadow-2xl my-auto">
+            <div class="flex items-center justify-between">
+                <span class="bg-rose-600 text-white font-black text-[11px] px-3 py-1 rounded-full border-2 border-slate-900">
+                    ♾️ エンドレス18:00脱出劇！
+                </span>
+                <span id="title-accum-pts" class="text-[11px] font-black text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300">
+                    累計 0 pts
+                </span>
+            </div>
+
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                    絶対に残業させないマン<br>
+                    <span class="text-base sm:text-lg text-indigo-600">〜無限の定時退社ダッシュ〜</span>
+                </h1>
+                <p class="text-[11px] font-bold text-slate-500 mt-0.5">
+                    300mごとの改札を突破し続けろ！DAYが進むほど上司が増殖して猛追！！
+                </p>
+            </div>
+
+            <!-- 難易度選択 -->
+            <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-center px-1">
+                    <span class="text-[11px] font-black text-slate-500">▼ 社畜レベル（難易度）</span>
+                    <span id="title-best-record" class="text-[10px] font-extrabold text-emerald-700">BEST: 未記録</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5" id="difficulty-selector">
+                    <button type="button" data-diff="0" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center">
+                        <span>🔰 新入社員</span>
+                        <span class="text-[9px] font-bold">甘口・ライフ4</span>
+                    </button>
+                    <button type="button" data-diff="1" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-900 bg-emerald-400 text-slate-950 font-black text-xs flex flex-col items-center shadow-sm">
+                        <span>💼 中堅社員</span>
+                        <span class="text-[9px] font-bold">中辛・おすすめ</span>
+                    </button>
+                    <button type="button" data-diff="2" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center">
+                        <span>🔥 社畜エース</span>
+                        <span class="text-[9px] font-bold">激辛・鬼追走</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- アンロック式：退勤フォーム選択 -->
+            <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-center px-1">
+                    <span class="text-[11px] font-black text-slate-500">▼ 退勤フォーム（固有特性あり）</span>
+                    <span id="form-perk-desc" class="text-[10px] font-extrabold text-indigo-600">バランス型</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5" id="form-selector">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+
+            <!-- 操作ガイド -->
+            <div class="bg-indigo-50 rounded-2xl p-2.5 border-2 border-indigo-200 text-left text-[11px] sm:text-xs text-slate-700 space-y-1 font-bold">
+                <p>👹 <span class="text-rose-700">常に背後から上司が猛追！</span>転んだり長押しガードすると一気に詰め寄られる！</p>
+                <p>🎧 <span class="text-amber-700">直前「聞こえないフリ」でジャスト反射！</span>書類を部長の顔面に撃ち返して吹き飛ばせ！</p>
+                <p>🚉 <span class="text-emerald-700">300m改札突破でライフ回復＆次のDAYへ！</span>限界まで逃げ続けろ！</p>
+            </div>
+
+            <button id="btn-start" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xl comic-btn">
+                ♾️ エンドレス退社ダッシュ！
+            </button>
+            <p class="text-[10px] text-slate-500 font-bold">PC：↑/Space ジャンプ・↓ スライディング・→/Shift 聞こえないフリ・Esc ポーズ</p>
+        </div>
+    </div>
+
+    <!-- リザルトオーバーレイ（残業確定） -->
+    <div id="result-screen" class="hidden absolute inset-0 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 z-30 overflow-y-auto">
+        <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-md w-full comic-border text-center flex flex-col gap-3 shadow-2xl my-auto">
+            <div class="flex items-center justify-center gap-2">
+                <div id="result-badge" class="inline-block bg-red-600 text-white font-black text-xs px-3 py-1 rounded-full border-2 border-slate-900">
+                    😱 サービス残業確定！
+                </div>
+                <div id="new-record-badge" class="hidden inline-block bg-amber-400 text-slate-950 font-black text-xs px-2.5 py-1 rounded-full border-2 border-slate-900 animate-pulse-glow">
+                    🏆 NEW RECORD!
+                </div>
+            </div>
+            <h2 id="result-title" class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                デスクに引き戻された…
+            </h2>
+            <p id="result-reason" class="text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 py-2 px-3 rounded-xl border border-slate-300">
+                「君ならすぐ終わるでしょ」という根拠のない信頼により残業確定！
+            </p>
+
+            <!-- 新フォーム解放通知 -->
+            <div id="unlock-banner" class="hidden bg-amber-300 text-slate-950 font-black text-xs py-1.5 px-3 rounded-xl border-2 border-slate-900 animate-bounce">
+                🎉 新しい退勤フォームが解放されました！
+            </div>
+
+            <!-- プレイスタッツ -->
+            <div class="grid grid-cols-4 gap-1.5 text-center">
+                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
+                    <div class="text-[9px] font-bold text-slate-500">到達DAY</div>
+                    <div id="stat-day" class="text-sm font-black text-emerald-600">DAY 1</div>
+                </div>
+                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
+                    <div class="text-[9px] font-bold text-slate-500">最大コンボ</div>
+                    <div id="stat-combo" class="text-sm font-black text-slate-900">0</div>
+                </div>
+                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
+                    <div class="text-[9px] font-bold text-slate-500">上司撃退</div>
+                    <div id="stat-perfect" class="text-sm font-black text-amber-600">0回</div>
+                </div>
+                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
+                    <div class="text-[9px] font-bold text-slate-500">逃走時間</div>
+                    <div id="stat-time" class="text-sm font-black text-indigo-600">0.0s</div>
+                </div>
+            </div>
+
+            <!-- スコア内訳 -->
+            <div class="bg-indigo-50 rounded-2xl p-3.5 border-2 border-indigo-200 flex flex-col gap-1.5">
+                <div class="flex justify-between text-xs sm:text-sm font-extrabold text-slate-600">
+                    <span>総逃走距離（<span id="res-dist">0</span>m / 改札<span id="res-gates">0</span>回突破）</span>
+                    <span id="res-dist-pts">0 pts</span>
+                </div>
+                <div class="flex justify-between text-xs sm:text-sm font-extrabold text-emerald-700">
+                    <span>回避・反射・改札突破ボーナス</span>
+                    <span id="res-bonus-pts">+0 pts</span>
+                </div>
+                <div class="border-t-2 border-dashed border-indigo-300 my-0.5"></div>
+                <div class="flex justify-between items-baseline">
+                    <span class="text-sm font-black text-slate-900">退勤スコア</span>
+                    <span id="res-total-pts" class="text-2xl sm:text-3xl font-black text-indigo-600">0 pts</span>
+                </div>
+                <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 mt-0.5">
+                    <span id="res-rank" class="text-amber-700 font-black">評価：Bランク</span>
+                    <span id="res-total-accum">累計: 0 pts</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 mt-1">
+                <button id="btn-retry" class="flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg comic-btn">
+                    🔄 0.5秒で即リトライ
+                </button>
+                <button id="btn-to-title" class="py-3 px-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-xs sm:text-sm comic-btn">
+                    フォーム・難易度変更
+                </button>
+            </div>
+            <p class="text-[10px] text-slate-400 font-bold">Space / Enter キーでも即リトライできます</p>
+        </div>
+    </div>
+
+<script>
+/**
+ * 『絶対に残業させないマン 〜無限の定時退社ダッシュ〜』 Endless & Boss Chase Edition
+ * - 300mごとの改札突破で無限周回（DAY 1, DAY 2, DAY 3...）＆ライフ回復＆スピード上昇
+ * - 常に画面左側で猛追する上司軍団（DAY 2で課長追加、DAY 3で専務も合流の3人社畜トレイン！）
+ * - 接近時の心拍音・ドスドス足音・手を伸ばして掴みかかるアニメーション・巨大震えフキダシ
+ * - ジャスト反射の書類が実際に背後の部長に直撃して吹っ飛ばす爽快ギミック
+ */
+
+// ==========================================
+// 1. Web Audio API サウンド＆BGMエンジン
+// ==========================================
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.initialized = false;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        this.bgmMode = 'stop'; // 'stop' | 'normal' | 'rush' | 'fever'
+        this.bgmAudio = new Audio();
+        this.bgmAudio.preload = 'auto';
+        this.bgmAudio.loop = true;
+        this.bgmAudio.addEventListener('error', () => this._startSynthBGM());
+        this.bgmAudio.src = './audio/Boardroom_Getaway_loop.mp3';
+        this.bgmPlayback = null;
+    }
+
+    init() {
+        if (this.initialized) return;
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+            this.initialized = true;
+        } catch (e) {
+            console.warn('Web Audio API unsupported:', e);
+        }
+    }
+
+    resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    setMuted(m) {
+        this.muted = m;
+        if (m) {
+            this._pauseBGM();
+        } else if (gameState === STATE.PLAYING) {
+            this.startBGM(this.bgmMode === 'stop' ? 'normal' : this.bgmMode);
+        }
+    }
+
+    startBGM(mode = 'normal') {
+        const modeChanged = mode !== this.bgmMode;
+        this.bgmMode = mode;
+        if (this.muted) return;
+        if (this.bgmAudio.error) {
+            this._startSynthBGM(modeChanged);
+            return;
+        }
+        // エリアや有給モードの切り替えでも、MP3は同じ位置から流し続ける。
+        if (this.bgmPlayback || !this.bgmAudio.paused) return;
+        const playback = this.bgmAudio.play();
+        this.bgmPlayback = playback;
+        playback.then(() => {
+            if (this.bgmPlayback !== playback) return;
+            this.bgmPlayback = null;
+            this._stopSynthBGM();
+        }, () => {
+            if (this.bgmPlayback !== playback) return;
+            this.bgmPlayback = null;
+            this._startSynthBGM();
+        });
+    }
+
+    _startSynthBGM(restart = false) {
+        if (this.muted || !this.ctx || this.bgmMode === 'stop') return;
+        if (this.bgmTimer !== null && !restart) return;
+        this._stopSynthBGM();
+        const tempoMs = this.bgmMode === 'fever' ? 102 : this.bgmMode === 'rush' ? 116 : 134;
+        this.bgmTimer = setInterval(() => {
+            if (this.muted || !this.ctx || gameState !== STATE.PLAYING) return;
+            this._playBGMStep();
+        }, tempoMs);
+    }
+
+    _stopSynthBGM() {
+        if (this.bgmTimer === null) return;
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+    }
+
+    _pauseBGM() {
+        this.bgmPlayback = null;
+        this.bgmAudio.pause();
+        this._stopSynthBGM();
+    }
+
+    stopBGM(rewind = false) {
+        this._pauseBGM();
+        this.bgmMode = 'stop';
+        if (rewind) {
+            this.bgmAudio.currentTime = 0;
+            this.bgmStep = 0;
+        }
+    }
+
+    _playBGMStep() {
+        const now = this.ctx.currentTime;
+        const s = this.bgmStep % 16;
+        this.bgmStep++;
+
+        const normalBass = [130.81, 130.81, 164.81, 196.00, 146.83, 146.83, 174.61, 220.00,
+                            130.81, 130.81, 164.81, 196.00, 196.00, 174.61, 164.81, 146.83];
+        const feverBass  = [174.61, 220.00, 261.63, 220.00, 196.00, 246.94, 293.66, 246.94,
+                            174.61, 220.00, 261.63, 329.63, 293.66, 261.63, 246.94, 196.00];
+        const pitchShift = this.bgmMode === 'rush' ? 1.122 : 1.0;
+
+        const bassFreq = (this.bgmMode === 'fever' ? feverBass[s] : normalBass[s]) * pitchShift;
+        if (s % 2 === 0 || this.bgmMode === 'fever') {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(bassFreq, now);
+            g.gain.setValueAtTime(0.06, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.12);
+        }
+
+        const melody = this.bgmMode === 'fever'
+            ? [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 880, 1046.5,
+               587.33, 783.99, 880, 1174.66, 1046.5, 880, 783.99, 659.25]
+            : [523.25, 0, 659.25, 587.33, 523.25, 0, 392.00, 440.00,
+               523.25, 0, 659.25, 783.99, 659.25, 587.33, 523.25, 0];
+        const mf = melody[s] * pitchShift;
+        if (mf > 0) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = this.bgmMode === 'fever' ? 'square' : 'sine';
+            osc.frequency.setValueAtTime(mf, now);
+            g.gain.setValueAtTime(this.bgmMode === 'fever' ? 0.03 : 0.038, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.11);
+        }
+
+        if (s % 4 === 0) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(125, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.08);
+            g.gain.setValueAtTime(0.10, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        }
+    }
+
+    // 部長接近の心拍音＆ドスドス足音
+    playHeartbeat(intensity = 0.5) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.13].forEach((offset, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(i === 0 ? 78 : 62, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(32, now + offset + 0.11);
+            g.gain.setValueAtTime(0.14 * intensity, now + offset);
+            g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.13);
+        });
+    }
+
+    // 部長に書類が顔面直撃したコミカル音
+    playBossBonk() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
+        g.gain.setValueAtTime(0.22, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+    }
+
+    playChime1800() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 587.33, 392.00];
+        notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.13);
+            gain.gain.setValueAtTime(0.16, now + i * 0.13);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.13 + 0.34);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.13);
+            osc.stop(now + i * 0.13 + 0.35);
+        });
+    }
+
+    playJump(isDouble = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const base = isDouble ? 440 : 280;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 2.2, now + 0.13);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+    }
+
+    playSlide() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(380, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.15);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+    }
+
+    playDeflect(isPerfect = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freqs = isPerfect ? [783.99, 1046.5, 1567.98] : [660, 990];
+        freqs.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = isPerfect ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.04);
+            gain.gain.setValueAtTime(isPerfect ? 0.24 : 0.2, now + i * 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + (isPerfect ? 0.26 : 0.18));
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.04);
+            osc.stop(now + i * 0.04 + (isPerfect ? 0.27 : 0.19));
+        });
+    }
+
+    playItem(isHeal = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freqs = isHeal ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 880, 1174.66];
+        freqs.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + i * 0.05);
+            g.gain.setValueAtTime(0.16, now + i * 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.18);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now + i * 0.05);
+            osc.stop(now + i * 0.05 + 0.19);
+        });
+    }
+
+    playSmash() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.12);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+    }
+
+    playDamage() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.25);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.27);
+    }
+
+    playFever() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        notes.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + idx * 0.055);
+            gain.gain.setValueAtTime(0.2, now + idx * 0.055);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.055);
+            osc.stop(now + idx * 0.055 + 0.29);
+        });
+    }
+
+    playZoneUp() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [440, 554.37, 659.25].forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + i * 0.06);
+            g.gain.setValueAtTime(0.14, now + i * 0.06);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.22);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now + i * 0.06);
+            osc.stop(now + i * 0.06 + 0.24);
+        });
+    }
+
+    playGateBreak() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // 自動改札ピピッ！＋周回ファンファーレ
+        const notes = [1046.5, 1396.91, 659.25, 783.99, 1046.5, 1318.5];
+        const times = [0, 0.07, 0.18, 0.26, 0.34, 0.44];
+        notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = i < 2 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(f, now + times[i]);
+            gain.gain.setValueAtTime(0.2, now + times[i]);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + times[i]);
+            osc.stop(now + times[i] + 0.37);
+        });
+    }
+
+    playOvertimeFail() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [311.13, 293.66, 277.18, 261.63];
+        notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, now + i * 0.18);
+            gain.gain.setValueAtTime(0.15, now + i * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.18);
+            osc.stop(now + i * 0.18 + 0.26);
+        });
+    }
+}
+
+const sfx = new SoundEngine();
+
+// ==========================================
+// 2. キャンバス設定（HiDPI対応）＆定数・マスタ
+// ==========================================
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+let viewScale = 1;
+const bossReaction = document.getElementById('boss-reaction');
+const bossReactionText = document.getElementById('boss-reaction-text');
+
+const STATE = {
+    TITLE: 0,
+    PLAYING: 1,
+    PAUSED: 2,
+    RESULT: 3
+};
+
+const LAP_DISTANCE = 300; // 300mごとに改札突破＆次のDAYへ無限周回！
+const PIXELS_PER_METER = 48;
+
+const DIFFICULTIES = [
+    {
+        name: '🔰 新入社員',
+        baseSpeed: 9.6,
+        maxHearts: 4,
+        spawnInterval: 2.85,
+        cueLead: 1.22,
+        bossApproachRate: 18,
+        bossPassiveCreep: 2.6,
+        scoreMult: 1.0
+    },
+    {
+        name: '💼 中堅社員',
+        baseSpeed: 11.0,
+        maxHearts: 3,
+        spawnInterval: 2.40,
+        cueLead: 1.10,
+        bossApproachRate: 25,
+        bossPassiveCreep: 4.3,
+        scoreMult: 1.3
+    },
+    {
+        name: '🔥 社畜エース',
+        baseSpeed: 13.6,
+        maxHearts: 3,
+        spawnInterval: 1.90,
+        cueLead: 0.96,
+        bossApproachRate: 36,
+        bossPassiveCreep: 7.1,
+        scoreMult: 1.8
+    }
+];
+
+const RUN_FORMS = [
+    { id: 'normal', icon: '👔', name: 'ノーマル社員走法', reqPts: 0,    perk: 'バランス型（クセなし）' },
+    { id: 'ninja',  icon: '🥷', name: '忍者走り',         reqPts: 1500, perk: '2段ジャンプ力 +12%' },
+    { id: 'beast',  icon: '🐕', name: '四足歩行ダッシュ', reqPts: 3500, perk: 'スライディング中スピードUP' },
+    { id: 'roll',   icon: '🤸', name: '回転レシーブ走法', reqPts: 6000, perk: 'ジャスト反射の受付時間拡大' }
+];
+
+const OVERTIME_EXCUSES = [
+    '「君ならすぐ終わるでしょ」という根拠のない信頼により、終電を逃した！',
+    'エレベーター前の立ち話の輪に捕まり、気づいたら22時だった！',
+    '帰り際の「ちょっと今いい？」が2時間の緊急ミーティングに進化した！',
+    'コピー機の紙詰まりを直した優しさが仇となり、全社員の印刷係に任命された！',
+    '「今日空いてるよね？」の飲み会強制連行から二次会カラオケコースへ突入！',
+    '「あと1スライドだけ直して」が全50ページの資料作り直しに発展した！'
+];
+
+const LOOP_EXCUSES = [
+    '🚉 改札突破！…と思ったら次の日の18:00だった！（DAY UP・❤️回復）',
+    '🚉 改札突破！…しかし課長も合流して追ってきた！（❤️回復）',
+    '🚉 改札突破！…専務まで参戦！3人編成の社畜トレイン発進！（❤️回復）',
+    '🚉 改札突破！…定時という概念が壊れ始めた！（スピードUP・❤️回復）'
+];
+
+// ==========================================
+// 3. セーブデータ＆状態変数
+// ==========================================
+let selectedDifficulty = 1;
+let selectedForm = 'normal';
+let totalAccumulatedPts = Number(localStorage.getItem('no_overtime_total_pts') || 0);
+let bestRecords = JSON.parse(localStorage.getItem('no_overtime_endless_records') || '{}');
+let gameState = STATE.TITLE;
+
+let distance = 0;
+let demoDistance = 0;
+let playTime = 0;
+let gameTime = 0;
+let currentDay = 1;        // 1, 2, 3... エンドレス周回数
+let gatesCleared = 0;      // 改札突破回数
+let hearts = 3;
+let maxHearts = 3;
+let bonusScore = 0;
+let combo = 0;
+let maxCombo = 0;
+let perfectDeflectCount = 0;
+let feverGauge = 0;
+let feverTimer = 0;
+let boostTimer = 0;
+let currentZone = 0;       // 0: オフィス, 1: 廊下EV, 2: 駅前
+
+// 演出タイマー
+let screenShake = 0;
+let hitstopTimer = 0;
+let screenFlash = 0;
+let screenFlashColor = '#ffffff';
+let heartbeatTimer = 0;
+let failReason = '';
+
+// プレイヤー物理＆アクション状態
+const player = {
+    x: 190,
+    y: 0,
+    vy: 0,
+    jumpCount: 0,
+    isSliding: false,
+    slideTimer: 0,
+    isGuarding: false,
+    guardStartTime: -10,
+    guardReleasePending: false,
+    invulnTimer: 0,
+    runCycle: 0,
+    scaleX: 1,
+    scaleY: 1
+};
+
+// 背後から常に猛追する上司軍団（xは常に画面内左側に居座る！）
+const bossChaser = {
+    x: 52,            // 普段から画面左側にハッキリ見える！
+    minX: 34,         // これ以上左には下がらない（常時視界に入って圧をかける）
+    shoutTimer: 0,
+    shoutText: 'おい！18時だぞ残業しろ！',
+    stunTimer: 0,
+    bonkAnim: 0,      // 書類直撃で吹き飛ぶ演出用
+    reactionTime: 0,
+    wasClose: false,
+    runPhase: 0,
+    dodge: '',
+    dodgeAge: 0,
+    throwCooldown: 13,
+    throwWindup: 0,
+    throwGuardQueued: false,
+    throwRelease: 0
+};
+
+const BOSS_JUMP_TIME = 0.60;
+const BOSS_SLIDE_TIME = 0.55;
+const BOSS_THROW_WINDUP = 1.15;
+const BOSS_THROW_FLIGHT = 0.75;
+const BOSS_THROW_COOLDOWN = 14;
+
+// エンティティ
+let obstacles = [];
+let items = [];
+let particles = [];
+let shockwaves = [];
+let afterimages = [];
+let popups = [];
+let confetti = [];
+let spawnTimer = 2.4;
+let patternQueue = [];
+
+function getGroundY() {
+    const bottomSpace = Math.max(window.innerHeight * 0.21, window.innerHeight < 520 ? 90 : 118);
+    return H - bottomSpace / viewScale;
+}
+
+function updatePlayerX() {
+    player.x = Math.max(145, W * 0.33);
+    bossChaser.minX = Math.max(24, player.x - 155);
+}
+
+function resizeCanvas() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 世界座標は共通。画面の高さで寄り、狭い画面では前方の視界を確保する。
+    const minWorldWidth = Math.max(360, Math.min(620, width * 0.60));
+    viewScale = Math.min(height / 460, width / minWorldWidth);
+    W = width / viewScale;
+    H = height / viewScale;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+
+    const previousX = player.x;
+    updatePlayerX();
+    const shift = player.x - previousX;
+    bossChaser.x += shift;
+    for (const entries of [obstacles, items, particles, shockwaves, afterimages, popups]) {
+        for (const entry of entries) entry.x += shift;
+    }
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ==========================================
+// 4. タイトル画面のUI構築
+// ==========================================
+function updateTitleMeta() {
+    document.getElementById('title-accum-pts').textContent = `累計 ${totalAccumulatedPts.toLocaleString()} pts`;
+    const rec = bestRecords[selectedDifficulty];
+    const bestEl = document.getElementById('title-best-record');
+    if (rec) {
+        bestEl.textContent = `🏆 BEST: ${rec.bestDist}m (${rec.bestScore.toLocaleString()}pts)`;
+    } else {
+        bestEl.textContent = 'BEST: 未記録';
+    }
+    const formObj = RUN_FORMS.find(f => f.id === selectedForm) || RUN_FORMS[0];
+    document.getElementById('form-perk-desc').textContent = `特性：${formObj.perk}`;
+}
+
+function renderFormSelector() {
+    const container = document.getElementById('form-selector');
+    container.innerHTML = '';
+    RUN_FORMS.forEach(form => {
+        const unlocked = totalAccumulatedPts >= form.reqPts;
+        if (!unlocked && selectedForm === form.id) {
+            selectedForm = 'normal';
+        }
+        const isSelected = selectedForm === form.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        if (unlocked) {
+            btn.className = isSelected
+                ? 'py-1.5 px-2 rounded-xl border-2 border-slate-900 bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm text-left'
+                : 'py-1.5 px-2 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 text-left';
+            btn.innerHTML = `<span class="text-base">${form.icon}</span><span class="truncate">${form.name}</span>`;
+            btn.addEventListener('click', () => {
+                selectedForm = form.id;
+                renderFormSelector();
+                updateTitleMeta();
+            });
+        } else {
+            btn.className = 'py-1.5 px-2 rounded-xl border-2 border-slate-200 bg-slate-100 text-slate-400 font-bold text-xs flex items-center gap-1.5 text-left cursor-not-allowed';
+            btn.innerHTML = `<span class="text-base">🔒</span><span class="truncate text-[10px]">累計${form.reqPts.toLocaleString()}pts</span>`;
+        }
+        container.appendChild(btn);
+    });
+    updateTitleMeta();
+}
+renderFormSelector();
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        selectedDifficulty = Number(btn.dataset.diff);
+        document.querySelectorAll('.diff-btn').forEach(b => {
+            if (Number(b.dataset.diff) === selectedDifficulty) {
+                b.className = 'diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-900 bg-emerald-400 text-slate-950 font-black text-xs flex flex-col items-center shadow-sm';
+            } else {
+                b.className = 'diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center';
+            }
+        });
+        updateTitleMeta();
+    });
+});
+
+// ==========================================
+// 5. アクション入力
+// ==========================================
+function triggerJump() {
+    if (gameState !== STATE.PLAYING) return;
+    if (player.jumpCount < 2) {
+        player.isSliding = false;
+        player.slideTimer = 0;
+        const isDouble = player.jumpCount === 1;
+        const ninjaBoost = (selectedForm === 'ninja' && isDouble) ? 1.12 : 1.0;
+        player.vy = (isDouble ? 640 : 720) * ninjaBoost;
+        player.jumpCount++;
+        player.scaleX = 0.82;
+        player.scaleY = 1.24;
+        sfx.playJump(isDouble);
+        spawnDust(player.x, getGroundY() - player.y, isDouble ? '#38bdf8' : '#cbd5e1', isDouble ? 10 : 7);
+        if (isDouble && selectedForm === 'ninja') {
+            spawnShockwave(player.x, getGroundY() - player.y - 10, '#ef4444', 36);
+        }
+    }
+}
+
+function startSlide() {
+    if (gameState !== STATE.PLAYING) return;
+    if (player.y > 0) player.vy = -880;
+    if (!player.isSliding) {
+        sfx.playSlide();
+        player.scaleX = 1.25;
+        player.scaleY = 0.78;
+        spawnDust(player.x, getGroundY(), '#94a3b8', 6);
+        player.slideTimer = 0.60;
+    }
+    player.isSliding = true;
+}
+
+function stopSlide() {
+    player.isSliding = false;
+    player.slideTimer = 0;
+}
+
+const GUARD_TAP_DURATION = 0.32;
+
+function perfectGuardWindow() {
+    return selectedForm === 'roll' ? 0.60 : 0.46;
+}
+
+function setGuard(active) {
+    active = active && gameState === STATE.PLAYING;
+    if (active && (!player.isGuarding || player.guardReleasePending)) {
+        player.guardStartTime = gameTime;
+        // 背後の書類だけ、予告が出ている間の入力を一発分受け付ける。
+        if (bossChaser.throwWindup > 0) bossChaser.throwGuardQueued = true;
+        const paper = activeBossPaper();
+        if (paper) paper.guardQueued = true;
+    }
+    player.guardReleasePending = false;
+    player.isGuarding = active;
+    const btn = document.getElementById('btn-guard');
+    if (active) {
+        btn.classList.add('pressed', 'bg-emerald-400');
+        btn.classList.remove('bg-amber-400');
+    } else {
+        btn.classList.remove('pressed', 'bg-emerald-400');
+        btn.classList.add('bg-amber-400');
+    }
+}
+
+function releaseGuard() {
+    if (player.isGuarding && gameTime - player.guardStartTime < GUARD_TAP_DURATION) {
+        player.guardReleasePending = true;
+    } else {
+        setGuard(false);
+    }
+}
+
+function togglePause() {
+    if (gameState === STATE.PLAYING) {
+        gameState = STATE.PAUSED;
+        setGuard(false);
+        slideHeld = false;
+        stopSlide();
+        sfx.stopBGM();
+        document.getElementById('pause-screen').classList.remove('hidden');
+    } else if (gameState === STATE.PAUSED) {
+        gameState = STATE.PLAYING;
+        document.getElementById('pause-screen').classList.add('hidden');
+        const lapDist = distance % LAP_DISTANCE;
+        const mode = feverTimer > 0 ? 'fever' : lapDist >= 200 ? 'rush' : 'normal';
+        sfx.startBGM(mode);
+    }
+}
+
+const btnJump = document.getElementById('btn-jump');
+btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); btnJump.classList.add('pressed'); triggerJump(); }, { passive: false });
+btnJump.addEventListener('touchend', () => btnJump.classList.remove('pressed'));
+btnJump.addEventListener('mousedown', () => { btnJump.classList.add('pressed'); triggerJump(); });
+btnJump.addEventListener('mouseup', () => btnJump.classList.remove('pressed'));
+
+const btnSlide = document.getElementById('btn-slide');
+let slideHeld = false;
+btnSlide.addEventListener('touchstart', (e) => { e.preventDefault(); slideHeld = true; btnSlide.classList.add('pressed'); startSlide(); }, { passive: false });
+btnSlide.addEventListener('touchend', () => { slideHeld = false; btnSlide.classList.remove('pressed'); });
+btnSlide.addEventListener('touchcancel', () => { slideHeld = false; btnSlide.classList.remove('pressed'); stopSlide(); });
+btnSlide.addEventListener('mousedown', () => { slideHeld = true; btnSlide.classList.add('pressed'); startSlide(); });
+window.addEventListener('mouseup', () => {
+    if (slideHeld) {
+        slideHeld = false;
+        btnSlide.classList.remove('pressed');
+    }
+    releaseGuard();
+});
+
+const btnGuard = document.getElementById('btn-guard');
+btnGuard.addEventListener('touchstart', (e) => { e.preventDefault(); setGuard(true); }, { passive: false });
+btnGuard.addEventListener('touchend', releaseGuard);
+btnGuard.addEventListener('touchcancel', () => setGuard(false));
+btnGuard.addEventListener('mousedown', () => setGuard(true));
+
+let touchStartY = 0;
+let canvasHoldingGuard = false;
+
+canvas.addEventListener('touchstart', (e) => {
+    if (gameState !== STATE.PLAYING) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    touchStartY = t.clientY;
+    if (t.clientX > canvas.clientWidth * 0.55) {
+        canvasHoldingGuard = true;
+        setGuard(true);
+    }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    if (gameState !== STATE.PLAYING) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    const dy = t.clientY - touchStartY;
+    if (dy < -26) {
+        if (canvasHoldingGuard) { canvasHoldingGuard = false; setGuard(false); }
+        triggerJump();
+        touchStartY = t.clientY;
+    } else if (dy > 26) {
+        if (canvasHoldingGuard) { canvasHoldingGuard = false; setGuard(false); }
+        startSlide();
+        touchStartY = t.clientY;
+    }
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => {
+    if (canvasHoldingGuard) {
+        canvasHoldingGuard = false;
+        releaseGuard();
+    }
+});
+
+window.addEventListener('keydown', (e) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+    }
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+            togglePause();
+            return;
+        }
+    }
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        if (gameState === STATE.TITLE || gameState === STATE.RESULT) {
+            startGame();
+            return;
+        }
+    }
+    if (gameState !== STATE.PLAYING) return;
+
+    if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') {
+        if (!e.repeat) triggerJump();
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        slideHeld = true;
+        startSlide();
+    }
+    if (e.code === 'ArrowRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyD') {
+        setGuard(true);
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        slideHeld = false;
+    }
+    if (e.code === 'ArrowRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyD') {
+        releaseGuard();
+    }
+});
+
+// ==========================================
+// 6. ゲーム開始・進行ロジック
+// ==========================================
+function startGame() {
+    sfx.init();
+    sfx.resume();
+    sfx.stopBGM(true);
+    sfx.playChime1800();
+
+    const cfg = DIFFICULTIES[selectedDifficulty];
+    distance = 0;
+    playTime = 0;
+    currentDay = 1;
+    gatesCleared = 0;
+    maxHearts = cfg.maxHearts;
+    hearts = maxHearts;
+    bonusScore = 0;
+    combo = 0;
+    maxCombo = 0;
+    perfectDeflectCount = 0;
+    feverGauge = 0;
+    feverTimer = 0;
+    boostTimer = 0;
+    currentZone = 0;
+
+    screenShake = 0;
+    hitstopTimer = 0;
+    screenFlash = 0;
+    heartbeatTimer = 0;
+    failReason = '';
+
+    updatePlayerX();
+    slideHeld = false;
+    player.y = 0;
+    player.vy = 0;
+    player.jumpCount = 0;
+    player.isSliding = false;
+    player.slideTimer = 0;
+    player.isGuarding = false;
+    player.guardStartTime = -10;
+    player.guardReleasePending = false;
+    player.invulnTimer = 0;
+    player.runCycle = 0;
+    player.scaleX = 1;
+    player.scaleY = 1;
+
+    // 開始直後から部長がすぐ背後で猛追！
+    bossChaser.x = Math.max(bossChaser.minX + 18, player.x - 125);
+    bossChaser.shoutTimer = 2.2;
+    bossChaser.shoutText = '待てぇぇ！18時だぞ残業しろ！';
+    bossChaser.stunTimer = 0;
+    bossChaser.bonkAnim = 0;
+    bossChaser.runPhase = 0;
+    bossChaser.dodge = '';
+    bossChaser.dodgeAge = 0;
+    bossChaser.throwCooldown = 13;
+    bossChaser.throwWindup = 0;
+    bossChaser.throwGuardQueued = false;
+    bossChaser.throwRelease = 0;
+
+    obstacles = [];
+    items = [];
+    particles = [];
+    shockwaves = [];
+    afterimages = [];
+    popups = [];
+    confetti = [];
+    // 最初は3種類の操作を一つずつ試せるようにする。
+    patternQueue = [
+        { type: 'ground', delay: 0 },
+        { type: 'mid', delay: 2.65 },
+        { type: 'proj', delay: 2.65 }
+    ];
+    spawnTimer = 2.4;
+
+    document.getElementById('title-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.add('hidden');
+    document.getElementById('pause-screen').classList.add('hidden');
+    document.getElementById('fever-banner').classList.add('hidden');
+    document.getElementById('zone-cutin').classList.add('hidden');
+    document.getElementById('hud-combo-wrap').classList.add('hidden');
+    bossChaser.reactionTime = 0;
+    bossChaser.wasClose = false;
+    setBossReaction('');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('controls').classList.remove('hidden');
+
+    gameState = STATE.PLAYING;
+    sfx.startBGM('normal');
+    updateHUD();
+}
+
+function goToTitle() {
+    gameState = STATE.TITLE;
+    setGuard(false);
+    sfx.stopBGM(true);
+    renderFormSelector();
+    document.getElementById('result-screen').classList.add('hidden');
+    document.getElementById('pause-screen').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('controls').classList.add('hidden');
+    document.getElementById('title-screen').classList.remove('hidden');
+}
+
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-retry').addEventListener('click', startGame);
+document.getElementById('btn-to-title').addEventListener('click', goToTitle);
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+document.getElementById('btn-resume').addEventListener('click', togglePause);
+document.getElementById('btn-pause-retry').addEventListener('click', startGame);
+document.getElementById('btn-pause-title').addEventListener('click', goToTitle);
+
+document.getElementById('btn-mute').addEventListener('click', () => {
+    sfx.init();
+    sfx.setMuted(!sfx.muted);
+    document.getElementById('btn-mute').textContent = sfx.muted ? '🔇' : '🔊';
+});
+
+// ==========================================
+// 7. エフェクト・コンボ・フィーバー管理
+// ==========================================
+function addPopup(x, y, text, color = '#10b981', size = 15) {
+    popups.push({ x, y, text, color, size, life: 1.15, maxLife: 1.15 });
+}
+
+function spawnDust(x, y, color = '#cbd5e1', count = 8) {
+    for (let i = 0; i < count; i++) {
+        particles.push({
+            x,
+            y: y - Math.random() * 14,
+            vx: -70 - Math.random() * 170,
+            vy: -40 - Math.random() * 140,
+            size: 3.5 + Math.random() * 5,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7
+        });
+    }
+}
+
+function spawnBurst(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+        const spd = 120 + Math.random() * 220;
+        particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 60,
+            size: 4 + Math.random() * 4.5,
+            color,
+            life: 0.55,
+            maxLife: 0.55
+        });
+    }
+}
+
+function spawnShockwave(x, y, color = '#10b981', maxR = 72) {
+    shockwaves.push({ x, y, r: 10, maxR, color, life: 0.32, maxLife: 0.32 });
+}
+
+function triggerFlash(color = '#ffffff', alpha = 0.4) {
+    screenFlash = alpha;
+    screenFlashColor = color;
+}
+
+function getComboMultiplier() {
+    return Math.min(2.5, 1.0 + Math.floor(combo / 3) * 0.1);
+}
+
+function addCombo(basePts, popupX, popupY, label, color, size = 15) {
+    combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    const mult = getComboMultiplier();
+    const gained = Math.round(basePts * mult);
+    bonusScore += gained;
+    addPopup(popupX, popupY, `${label} +${gained}`, color, size);
+
+    const wrap = document.getElementById('hud-combo-wrap');
+    if (combo >= 2) {
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+        const cEl = document.getElementById('hud-combo');
+        cEl.textContent = `${combo} COMBO`;
+        cEl.classList.remove('combo-pop');
+        void cEl.offsetWidth;
+        cEl.classList.add('combo-pop');
+        document.getElementById('hud-combo-mult').textContent = `スコア x${mult.toFixed(1)}`;
+    }
+}
+
+function resetCombo() {
+    combo = 0;
+    const wrap = document.getElementById('hud-combo-wrap');
+    wrap.classList.add('hidden');
+    wrap.classList.remove('flex');
+}
+
+function addFever(amount) {
+    if (feverTimer > 0) return;
+    feverGauge = Math.min(100, feverGauge + amount);
+    if (feverGauge >= 100) {
+        feverGauge = 0;
+        feverTimer = 6.2;
+        sfx.playFever();
+        sfx.startBGM('fever');
+        screenShake = 9;
+        triggerFlash('#f472b6', 0.35);
+        spawnShockwave(player.x, getGroundY() - player.y - 35, '#ec4899', 120);
+        document.getElementById('fever-banner').classList.remove('hidden');
+        addPopup(player.x, getGroundY() - 110, '🌺 有給休暇届 受理！！', '#ec4899', 18);
+    }
+}
+
+function showZoneCutIn(text, playSound = true) {
+    const el = document.getElementById('zone-cutin');
+    el.textContent = text;
+    el.classList.remove('hidden', 'animate-cut-in');
+    void el.offsetWidth;
+    el.classList.add('animate-cut-in');
+    if (playSound) sfx.playZoneUp();
+    triggerFlash('#ffffff', 0.28);
+}
+
+// ==========================================
+// 8. パターンベース障害物＆アイテム生成＋予告
+// ==========================================
+function getDaySpeedMult() {
+    // 周回（DAY）が進むごとにじわじわスピードアップ（最大+48%）
+    return Math.min(1.48, 1.0 + (currentDay - 1) * 0.08 + ((distance % LAP_DISTANCE) / LAP_DISTANCE) * 0.08);
+}
+
+function obstacleSpawnX(overhang, speed, width) {
+    const contactX = player.x + 14 + width / 2 - 6;
+    const lead = DIFFICULTIES[selectedDifficulty].cueLead;
+    return Math.max(W + overhang, contactX + speed * lead);
+}
+
+function spawnSingleObstacle(type) {
+    const cfg = DIFFICULTIES[selectedDifficulty];
+    const speedPx = cfg.baseSpeed * getDaySpeedMult() * PIXELS_PER_METER;
+    const lapDist = distance % LAP_DISTANCE;
+
+    if (type === 'ground') {
+        const isGossip = (lapDist >= 90 || currentDay >= 2) && Math.random() < 0.5;
+        const width = isGossip ? 60 : 48;
+        const x = obstacleSpawnX(110, speedPx, width);
+        obstacles.push({
+            kind: isGossip ? 'gossip' : 'copier',
+            x,
+            yOffset: 0,
+            w: width,
+            h: 52,
+            vx: -speedPx,
+            deflectable: false,
+            cleared: false,
+            smashed: false,
+            reflectedToBoss: false,
+            vy: 0,
+            rot: 0
+        });
+
+        if (Math.random() < 0.42) {
+            items.push({
+                kind: 'energy',
+                x,
+                yOffset: 122,
+                vx: -speedPx,
+                collected: false
+            });
+        }
+    } else if (type === 'mid') {
+        const isDrink = (lapDist >= 90 || currentDay >= 2) && Math.random() < 0.55;
+        const speed = speedPx * 1.07;
+        obstacles.push({
+            kind: isDrink ? 'drink_bubble' : 'overtime_sign',
+            x: obstacleSpawnX(130, speed, 78),
+            yOffset: 44,
+            w: 78,
+            h: 40,
+            vx: -speed,
+            deflectable: false,
+            cleared: false,
+            smashed: false,
+            reflectedToBoss: false,
+            vy: 0,
+            rot: 0
+        });
+    } else if (type === 'proj') {
+        const isPhone = (lapDist >= 120 || currentDay >= 2) && Math.random() < 0.5;
+        const speed = speedPx * 1.12;
+        obstacles.push({
+            kind: isPhone ? 'phone' : 'boomerang',
+            x: obstacleSpawnX(130, speed, 44),
+            yOffset: 36,
+            w: 44,
+            h: 36,
+            vx: -speed,
+            deflectable: true,
+            cleared: false,
+            smashed: false,
+            reflectedToBoss: false,
+            vy: 0,
+            rot: 0
+        });
+    }
+
+    if (hearts < maxHearts && Math.random() < 0.14) {
+        items.push({
+            kind: 'heal',
+            x: W + 240,
+            yOffset: 95 + Math.random() * 45,
+            vx: -speedPx,
+            collected: false
+        });
+    }
+}
+
+function enqueueNextPattern() {
+    // 改札の超直前（残り12m以内）は改札演出のため一瞬だけ空ける
+    const lapDist = distance % LAP_DISTANCE;
+    if (lapDist > LAP_DISTANCE - 14) return;
+
+    const r = Math.random();
+    if ((distance > 110 || currentDay >= 2) && r < 0.24) {
+        patternQueue.push({ type: 'ground', delay: 0 });
+        patternQueue.push({ type: 'mid', delay: Math.max(1.02, 1.22 - (currentDay - 1) * 0.04) });
+    } else if ((distance > 150 || currentDay >= 2) && r < 0.44) {
+        patternQueue.push({ type: 'proj', delay: 0 });
+        patternQueue.push({ type: 'proj', delay: Math.max(0.95, 1.18 - (currentDay - 1) * 0.035) });
+    } else {
+        const t = Math.random();
+        const type = t < 0.34 ? 'ground' : t < 0.67 ? 'mid' : 'proj';
+        patternQueue.push({ type, delay: 0 });
+    }
+}
+
+function activeBossPaper() {
+    return obstacles.find(ob => ob.fromBoss && !ob.cleared && !ob.smashed);
+}
+
+function updateBossActions(dt, danger, groundY) {
+    const boss = bossChaser;
+    boss.runPhase += dt * (8.2 + danger * 2.0);
+    boss.throwRelease = Math.max(0, boss.throwRelease - dt);
+    boss.throwCooldown = Math.max(0, boss.throwCooldown - dt);
+
+    if (boss.stunTimer > 0 || feverTimer > 0) {
+        if (boss.throwWindup > 0) boss.throwCooldown = 3;
+        boss.throwWindup = 0;
+        boss.throwGuardQueued = false;
+        boss.throwRelease = 0;
+        boss.dodge = '';
+        return;
+    }
+
+    if (boss.dodge) {
+        boss.dodgeAge += dt;
+        const duration = boss.dodge === 'jump' ? BOSS_JUMP_TIME : BOSS_SLIDE_TIME;
+        if (boss.dodgeAge < duration) return;
+        if (boss.dodge === 'jump') spawnDust(boss.x, groundY, '#94a3b8', 7);
+        boss.dodge = '';
+    }
+
+    if (boss.throwWindup > 0) {
+        if (player.x - boss.x < 78) {
+            boss.throwCooldown = 3;
+            boss.throwWindup = 0;
+            boss.throwGuardQueued = false;
+            return;
+        }
+        boss.throwWindup = Math.max(0, boss.throwWindup - dt);
+        if (boss.throwWindup === 0) {
+            const width = 42;
+            const x = boss.x + 24;
+            const impactX = player.x - 14 - (width / 2 - 6);
+            obstacles.push({
+                kind: 'boomerang', fromBoss: true, guardQueued: boss.throwGuardQueued,
+                x, yOffset: 36, w: width, h: 34,
+                vx: (impactX - x) / BOSS_THROW_FLIGHT, vy: 0, rot: -0.12, deflectable: true,
+                cleared: false, smashed: false, reflectedToBoss: false
+            });
+            boss.throwGuardQueued = false;
+            boss.throwRelease = 0.28;
+            boss.throwCooldown = BOSS_THROW_COOLDOWN;
+            spawnBurst(x, groundY - 62, '#fbbf24', 5);
+        }
+        return;
+    }
+
+    for (const ob of obstacles) {
+        if (ob.smashed || ob.bossDodged || ob.vx >= 0) continue;
+        const dodge = ob.kind === 'copier' || ob.kind === 'gossip' ? 'jump'
+            : ob.kind === 'overtime_sign' || ob.kind === 'drink_bubble' ? 'slide' : '';
+        if (!dodge) continue;
+        const eta = (ob.x - boss.x) / -ob.vx;
+        const lead = dodge === 'jump' ? BOSS_JUMP_TIME / 2 : BOSS_SLIDE_TIME / 2;
+        if (eta < 0 || eta > lead) continue;
+        ob.bossDodged = true;
+        boss.dodge = dodge;
+        boss.dodgeAge = 0;
+        return;
+    }
+
+    if (boss.throwCooldown > 0 || boss.throwRelease > 0 || activeBossPaper()) return;
+    const runSpeed = DIFFICULTIES[selectedDifficulty].baseSpeed * getDaySpeedMult();
+    const gateBuffer = (BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT + 0.65) * runSpeed;
+    if (player.x - boss.x < 88 || distance % LAP_DISTANCE > LAP_DISTANCE - gateBuffer) return;
+    // すでに出ている前方の障害物と、予告・飛行・ガードの時間を重ねない。
+    const warningWindow = BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT + 0.40;
+    const frontHazard = obstacles.some(ob => {
+        if (ob.smashed || ob.cleared || ob.vx >= 0) return false;
+        const impactX = player.x + 14 + ob.w / 2 - 6;
+        const eta = (ob.x - impactX) / -ob.vx;
+        return eta > -0.18 && eta < warningWindow;
+    });
+    if (!frontHazard) {
+        boss.throwGuardQueued = player.isGuarding;
+        boss.throwWindup = BOSS_THROW_WINDUP;
+    }
+}
+
+// ==========================================
+// 9. ゲーム更新ループ
+// ==========================================
+function update(dt) {
+    gameTime += dt;
+
+    // タイトル画面のデモ走行（部長も背後からずっと追ってくる！）
+    if (gameState === STATE.TITLE) {
+        demoDistance = (demoDistance + 9.0 * dt) % LAP_DISTANCE;
+        player.runCycle += 11 * dt;
+        bossChaser.runPhase += 8.2 * dt;
+        return;
+    }
+
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 32);
+    if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
+
+    for (let i = confetti.length - 1; i >= 0; i--) {
+        const c = confetti[i];
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vy += 120 * dt;
+        c.rot += c.vRot * dt;
+        if (c.y > H + 40) confetti.splice(i, 1);
+    }
+
+    if (gameState !== STATE.PLAYING) return;
+
+    if (hitstopTimer > 0) {
+        hitstopTimer -= dt;
+        return;
+    }
+
+    const cfg = DIFFICULTIES[selectedDifficulty];
+    const groundY = getGroundY();
+    playTime += dt;
+
+    player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
+    player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
+
+    if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
+    if (bossChaser.bonkAnim > 0) bossChaser.bonkAnim = Math.max(0, bossChaser.bonkAnim - dt);
+    bossChaser.reactionTime = Math.max(0, bossChaser.reactionTime - dt);
+
+    // 1. フィーバータイマー
+    if (feverTimer > 0) {
+        feverTimer -= dt;
+        if (Math.random() < 0.45) {
+            spawnDust(player.x - 10, groundY - player.y - 24, '#f472b6', 1);
+        }
+        if (feverTimer <= 0) {
+            feverTimer = 0;
+            document.getElementById('fever-banner').classList.add('hidden');
+            sfx.startBGM((distance % LAP_DISTANCE) >= 200 ? 'rush' : 'normal');
+        }
+    }
+
+    // 2. 走行スピード＆上司軍団のリアルタイム猛追ロジック
+    const dayMult = getDaySpeedMult();
+    let speedMult = dayMult;
+    if (feverTimer > 0) {
+        speedMult *= 1.42;
+        bossChaser.x = Math.max(bossChaser.minX - 45, bossChaser.x - 80 * dt);
+    } else {
+        if (boostTimer > 0) {
+            speedMult *= 1.20;
+            bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 28 * dt);
+        }
+        if (selectedForm === 'beast' && player.isSliding) {
+            speedMult *= 1.16;
+            bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 14 * dt);
+        }
+
+        if (bossChaser.stunTimer > 0) {
+            bossChaser.stunTimer -= dt;
+            bossChaser.x = Math.max(bossChaser.minX - 55, bossChaser.x - 95 * dt);
+        } else if (player.isGuarding) {
+            speedMult *= 0.72;
+            bossChaser.x += (cfg.bossApproachRate + (currentDay - 1) * 4) * dt;
+        } else {
+            // 普段も少しずつじわじわ詰め寄ってくる＋回避やブーストで引き離す緊張感！
+            const creep = cfg.bossPassiveCreep + (currentDay - 1) * 1.4;
+            bossChaser.x = Math.max(bossChaser.minX, bossChaser.x + creep * dt);
+        }
+    }
+
+    // 上司の足元から絶えず土煙（猛追感！）
+    if (bossChaser.x > -20 && Math.random() < 0.35) {
+        spawnDust(bossChaser.x - 12, groundY, '#94a3b8', 1);
+    }
+
+    // 上司との距離＆接近時の心拍音・警告アラート
+    const bossGapPx = Math.max(0, player.x - bossChaser.x - 32);
+    const dangerRatio = Math.max(0, Math.min(1, 1 - bossGapPx / 120));
+    updateBossActions(dt, dangerRatio, groundY);
+    if (feverTimer <= 0 && dangerRatio > 0.45) {
+        heartbeatTimer -= dt;
+        if (heartbeatTimer <= 0) {
+            sfx.playHeartbeat(0.4 + dangerRatio * 0.6);
+            heartbeatTimer = Math.max(0.28, 0.78 - dangerRatio * 0.48);
+        }
+    }
+
+    const currentSpeedM = cfg.baseSpeed * speedMult;
+    const prevLap = Math.floor(distance / LAP_DISTANCE);
+    distance += currentSpeedM * dt;
+    const newLap = Math.floor(distance / LAP_DISTANCE);
+    player.runCycle += currentSpeedM * dt * 1.15;
+
+    // 3. 300m 改札突破 → エンドレス周回（DAY UP！）
+    if (newLap > prevLap) {
+        gatesCleared++;
+        currentDay++;
+        hearts = Math.min(maxHearts, hearts + 1);
+        bonusScore += 1500;
+        // 改札突破で上司を一瞬引き離す
+        bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 45);
+        sfx.playGateBreak();
+        triggerFlash('#10b981', 0.38);
+        spawnConfetti(40);
+        const msg = LOOP_EXCUSES[Math.min(LOOP_EXCUSES.length - 1, currentDay - 2)];
+        showZoneCutIn(`DAY ${currentDay} 突入！ ${msg}`, false);
+        addPopup(player.x, getGroundY() - 105, `🚉 改札突破! +1500 & ❤️回復`, '#10b981', 17);
+        if (feverTimer <= 0) sfx.startBGM('normal');
+    }
+
+    // 4. ゾーン遷移チェック（300mサイクル内で 0-100 / 100-200 / 200-300）
+    const lapDist = distance % LAP_DISTANCE;
+    const newZone = lapDist < 100 ? 0 : lapDist < 200 ? 1 : 2;
+    if (newZone !== currentZone) {
+        currentZone = newZone;
+        if (currentZone === 1) {
+            showZoneCutIn(`🚪 DAY ${currentDay} 廊下・EVホール突入！`);
+        } else if (currentZone === 2) {
+            showZoneCutIn(`🌇 駅前ラストスパート！改札まであと100m！`);
+            if (feverTimer <= 0) sfx.startBGM('rush');
+        }
+    }
+
+    // 残像
+    if ((feverTimer > 0 || boostTimer > 0 || selectedForm === 'roll') && Math.random() < 0.45) {
+        afterimages.push({
+            x: player.x,
+            y: groundY - player.y,
+            isSliding: player.isSliding,
+            color: feverTimer > 0 ? '#ec4899' : boostTimer > 0 ? '#f59e0b' : '#38bdf8',
+            life: 0.2,
+            maxLife: 0.2
+        });
+    }
+
+    // 上司のセリフローテーション（近いほどヤバいセリフ！）
+    bossChaser.shoutTimer -= dt;
+    if (bossChaser.shoutTimer <= 0) {
+        bossChaser.shoutTimer = dangerRatio > 0.6 ? 1.5 : 2.6;
+        const nearShouts = [
+            'おい逃がさんぞぉぉぉ！！',
+            '肩掴んだぞ！！残業だ！！',
+            '定時退社は許さぁぁぁん！！',
+            '今夜の飲み会強制参加だ！！'
+        ];
+        const normalShouts = [
+            'ちょっと今いいかな！？',
+            '明日朝イチで資料よろしく！',
+            '今日飲み行こうよ！',
+            '定時？時計壊れてるぞ！',
+            'あと5分で終わる仕事あるんだ！',
+            'おい総務！そいつを止めろ！'
+        ];
+        const list = dangerRatio > 0.6 ? nearShouts : normalShouts;
+        bossChaser.shoutText = list[(Math.random() * list.length) | 0];
+    }
+
+    // 部長に追いつかれたら残業確定！
+    if (bossChaser.x >= player.x - 30 && feverTimer <= 0) {
+        failReason = '背後から鬼の形相で迫った部長に肩をガシッと掴まれ、デスクへ強制連行された！';
+        triggerGameOver();
+        return;
+    }
+
+    // 5. プレイヤーのジャンプ＆スライディング物理
+    if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+    if (player.y > 0 || player.vy !== 0) {
+        player.y += player.vy * dt;
+        player.vy -= 1880 * dt;
+        if (player.y <= 0) {
+            player.y = 0;
+            player.vy = 0;
+            player.jumpCount = 0;
+            player.scaleX = 1.24;
+            player.scaleY = 0.76;
+            spawnDust(player.x, groundY, '#cbd5e1', 6);
+        }
+    }
+
+    if (player.isSliding) {
+        player.slideTimer = Math.max(0, player.slideTimer - dt);
+        if (!slideHeld && player.slideTimer === 0) stopSlide();
+    }
+    if (player.guardReleasePending && gameTime - player.guardStartTime >= GUARD_TAP_DURATION) {
+        setGuard(false);
+    }
+    if (player.isSliding && player.y === 0 && Math.random() < 0.3) {
+        spawnDust(player.x - 16, groundY, selectedForm === 'beast' ? '#f59e0b' : '#cbd5e1', 1);
+    }
+
+    // 6. 障害物スポーン
+    spawnTimer -= dt;
+    if (spawnTimer <= 0 && bossChaser.throwWindup === 0 && !activeBossPaper()) {
+        if (patternQueue.length === 0) enqueueNextPattern();
+        if (patternQueue.length > 0) {
+            const next = patternQueue.shift();
+            spawnSingleObstacle(next.type);
+            if (patternQueue.length > 0) {
+                spawnTimer = patternQueue[0].delay;
+            } else {
+                const dayScale = Math.max(0.78, 1 - (currentDay - 1) * 0.055);
+                spawnTimer = cfg.spawnInterval * dayScale * (0.85 + Math.random() * 0.28);
+            }
+        } else {
+            spawnTimer = 0.45;
+        }
+    }
+
+    const pLeft = player.x - 14;
+    const pRight = player.x + 14;
+    const pBottom = groundY - player.y;
+    const pHeight = player.isSliding ? 30 : 66;
+    const pTop = pBottom - pHeight;
+
+    // 7. アイテム更新＆取得
+    for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.x += it.vx * dt;
+        const iy = groundY - it.yOffset + Math.sin(gameTime * 6 + i) * 6;
+
+        if (!it.collected && Math.abs(it.x - player.x) < 34 && Math.abs(iy - (pTop + pHeight / 2)) < 40) {
+            it.collected = true;
+            if (it.kind === 'energy') {
+                boostTimer = 2.4;
+                addFever(20);
+                addCombo(200, it.x, iy - 14, '☕ カフェインブースト!', '#f59e0b', 15);
+                sfx.playItem(false);
+                spawnBurst(it.x, iy, '#f59e0b', 12);
+            } else if (it.kind === 'heal') {
+                hearts = Math.min(maxHearts, hearts + 1);
+                addCombo(150, it.x, iy - 14, '💚 定時スタンプ回復!', '#10b981', 16);
+                sfx.playItem(true);
+                spawnBurst(it.x, iy, '#10b981', 14);
+            }
+            items.splice(i, 1);
+            continue;
+        }
+        if (it.x < -80) items.splice(i, 1);
+    }
+
+    // 8. 障害物更新＆当たり判定＆ジャスト反射の上司直撃判定
+    const perfectWindow = perfectGuardWindow();
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        const ob = obstacles[i];
+        if (ob.smashed) {
+            ob.x += ob.vx * dt;
+            ob.yOffset -= ob.vy * dt;
+            ob.vy += 900 * dt;
+            ob.rot += 16 * dt;
+
+            // ジャスト反射した書類・スマホが背後の部長に直撃！
+            if (ob.reflectedToBoss && ob.x <= bossChaser.x + 26) {
+                ob.reflectedToBoss = false;
+                ob.vx = -180;
+                ob.vy = -340;
+                bossChaser.stunTimer = 1.6;
+                bossChaser.bonkAnim = 0.6;
+                bossChaser.reactionTime = 0;
+                bossChaser.shoutText = 'ぐわぁっ！自分の書類が顔面に！';
+                bossChaser.shoutTimer = 2.2;
+                sfx.playBossBonk();
+                screenShake = 8;
+                spawnBurst(bossChaser.x + 10, groundY - 75, '#fbbf24', 16);
+                spawnShockwave(bossChaser.x + 10, groundY - 75, '#ef4444', 75);
+                addPopup(bossChaser.x + 20, groundY - 125, '💥 部長に顔面直撃!!', '#ef4444', 17);
+            }
+
+            if (ob.x < -160 || ob.x > W + 220 || ob.yOffset < -220) {
+                obstacles.splice(i, 1);
+            }
+            continue;
+        }
+
+        ob.x += ob.vx * dt;
+        if (ob.kind === 'boomerang' || ob.kind === 'phone') {
+            ob.rot -= (ob.fromBoss ? 5 : 13) * dt;
+        }
+
+        const oLeft = ob.x - ob.w / 2 + 6;
+        const oRight = ob.x + ob.w / 2 - 6;
+        const oBottom = groundY - ob.yOffset;
+        const oTop = oBottom - ob.h + 6;
+
+        // 通過回避ボーナス＆上司を少し引き離す！
+        const passedPlayer = ob.fromBoss ? oLeft > pRight : oRight < pLeft;
+        if (!ob.cleared && passedPlayer) {
+            ob.cleared = true;
+            addFever(14);
+            bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 10);
+            addCombo(100, player.x, pTop - 16, '✨ ナイス回避', '#38bdf8', 14);
+        }
+
+        const isOverlap = pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom;
+        if (isOverlap) {
+            if (feverTimer > 0) {
+                ob.smashed = true;
+                ob.vx = ob.fromBoss ? -540 : 540;
+                ob.vy = -440;
+                sfx.playSmash();
+                screenShake = 6;
+                hitstopTimer = 0.03;
+                spawnBurst(ob.x, (oTop + oBottom) / 2, '#ec4899', 12);
+                spawnShockwave(ob.x, (oTop + oBottom) / 2, '#ec4899', 64);
+                addCombo(250, ob.x, oTop - 10, '🌺 有給スマッシュ!', '#ec4899', 16);
+            } else if (ob.deflectable && (player.isGuarding || ob.guardQueued)) {
+                const isPerfect = ob.guardQueued || (gameTime - player.guardStartTime) <= perfectWindow;
+                ob.smashed = true;
+                if (isPerfect) {
+                    // ジャスト反射！背後の部長めがけて一直線に撃ち返す！
+                    perfectDeflectCount++;
+                    ob.reflectedToBoss = true;
+                    ob.vx = -760;
+                    ob.vy = -80;
+                    addFever(36);
+                    sfx.playDeflect(true);
+                    screenShake = 9;
+                    hitstopTimer = 0.055;
+                    triggerFlash('#fbbf24', 0.25);
+                    spawnBurst(ob.x, (oTop + oBottom) / 2, '#fbbf24', 18);
+                    spawnShockwave(ob.x, (oTop + oBottom) / 2, '#fbbf24', 95);
+                    addCombo(500, ob.x, oTop - 18, '⚡ ジャスト撃ち返し!!', '#f59e0b', 19);
+                } else {
+                    ob.vx = ob.fromBoss ? -560 : 560;
+                    ob.vy = -340;
+                    addFever(24);
+                    bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 16);
+                    sfx.playDeflect(false);
+                    screenShake = 5;
+                    hitstopTimer = 0.025;
+                    spawnBurst(ob.x, (oTop + oBottom) / 2, '#10b981', 12);
+                    spawnShockwave(ob.x, (oTop + oBottom) / 2, '#10b981', 60);
+                    addCombo(300, ob.x, oTop - 14, '🎧 聞こえないフリ反射!', '#10b981', 16);
+                }
+            } else if (player.invulnTimer <= 0) {
+                // 被弾：転んで上司が一気に距離を詰めてくる！
+                ob.smashed = true;
+                ob.vx = ob.fromBoss ? 220 : -220;
+                ob.vy = -260;
+                hearts--;
+                resetCombo();
+                player.invulnTimer = 1.45;
+                bossChaser.x += 36;
+                bossChaser.shoutText = 'よし転んだ！捕まえろぉ！！';
+                bossChaser.shoutTimer = 1.8;
+                sfx.playDamage();
+                screenShake = 13;
+                triggerFlash('#ef4444', 0.30);
+                spawnBurst(player.x, pBottom - 26, '#ef4444', 14);
+                addPopup(player.x, pTop - 18, '💥 つまずいた！上司が迫る！', '#ef4444', 16);
+
+                if (hearts <= 0) {
+                    failReason = OVERTIME_EXCUSES[(Math.random() * OVERTIME_EXCUSES.length) | 0];
+                    triggerGameOver();
+                    return;
+                }
+            }
+        }
+
+        if (ob.x < -150 || (ob.fromBoss && ob.x > W + 88)) obstacles.splice(i, 1);
+    }
+
+    // 9. パーティクル・衝撃波・残像・ポップアップ更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 340 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        const p = 1 - sw.life / sw.maxLife;
+        sw.r = 10 + (sw.maxR - 10) * p;
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
+    for (let i = afterimages.length - 1; i >= 0; i--) {
+        afterimages[i].life -= dt;
+        afterimages[i].x -= currentSpeedM * PIXELS_PER_METER * 0.25 * dt;
+        if (afterimages[i].life <= 0) afterimages.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 44 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    updateHUD();
+}
+
+function triggerGameOver() {
+    sfx.stopBGM();
+    sfx.playOvertimeFail();
+    showResult();
+}
+
+function spawnConfetti(count = 60) {
+    const colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#a855f7'];
+    for (let i = 0; i < count; i++) {
+        confetti.push({
+            x: Math.random() * W,
+            y: -20 - Math.random() * 180,
+            vx: (Math.random() - 0.5) * 200,
+            vy: 140 + Math.random() * 220,
+            color: colors[i % colors.length],
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 10
+        });
+    }
+}
+
+function updateHUD() {
+    const cfg = DIFFICULTIES[selectedDifficulty];
+    const distInt = Math.floor(distance);
+    const lapDist = distance % LAP_DISTANCE;
+    const toGate = Math.max(0, Math.ceil(LAP_DISTANCE - lapDist));
+
+    document.getElementById('hud-dist').innerHTML = `${distInt.toLocaleString()} <span class="text-xs font-bold">m</span>`;
+    document.getElementById('hud-progress').style.width = `${Math.min(100, (lapDist / LAP_DISTANCE) * 100)}%`;
+    document.getElementById('hud-next-gate').textContent = `改札まで ${toGate}m`;
+
+    const zoneEl = document.getElementById('hud-zone');
+    if (lapDist < 100) {
+        zoneEl.textContent = `🏢 DAY ${currentDay} オフィス`;
+        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-indigo-600 truncate';
+    } else if (lapDist < 200) {
+        zoneEl.textContent = `🚪 DAY ${currentDay} 廊下・EV`;
+        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-sky-600 truncate';
+    } else {
+        zoneEl.textContent = `🌇 DAY ${currentDay} 駅前改札!`;
+        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-amber-600 truncate';
+    }
+
+    document.getElementById('hud-diff-badge').textContent = cfg.name;
+    const curPts = Math.round((distInt * 10 + bonusScore) * cfg.scoreMult);
+    document.getElementById('hud-score').textContent = `${curPts.toLocaleString()} pts`;
+
+    let heartStr = '';
+    for (let i = 0; i < maxHearts; i++) heartStr += i < hearts ? '❤️' : '🖤';
+    document.getElementById('hud-hearts').textContent = heartStr;
+
+    const fPct = feverTimer > 0 ? Math.round((feverTimer / 6.2) * 100) : Math.round(feverGauge);
+    document.getElementById('hud-fever-bar').style.width = `${fPct}%`;
+    document.getElementById('fever-pct').textContent = feverTimer > 0 ? '無双中!' : `${fPct}%`;
+
+    document.getElementById('btn-guard').classList.toggle('rear-guard-prompt',
+        feverTimer <= 0 && (bossChaser.throwWindup > 0 || !!activeBossPaper()));
+
+    // 上司チェイス距離メーター＆危機アラート
+    const gapPx = Math.max(0, player.x - bossChaser.x - 30);
+    const gapMeters = Math.max(0.1, gapPx / 26);
+    const dangerPct = Math.max(8, Math.min(100, (1 - gapPx / 155) * 100));
+    document.getElementById('hud-boss-bar').style.width = `${dangerPct}%`;
+    document.getElementById('hud-boss-dist').textContent = `${gapMeters.toFixed(1)}m`;
+
+    if (gapPx >= 82) bossChaser.wasClose = false;
+    if (feverTimer <= 0 && bossChaser.stunTimer <= 0 && gapPx < 62 && !bossChaser.wasClose) {
+        bossChaser.wasClose = true;
+        bossChaser.reactionTime = 1.25;
+    }
+    if (bossChaser.stunTimer > 0.45) {
+        setBossReaction('hit');
+    } else if (feverTimer <= 0 && gapPx < 82 && bossChaser.reactionTime > 0) {
+        setBossReaction('near');
+    } else {
+        setBossReaction('');
+    }
+}
+
+function setBossReaction(mood) {
+    if (bossReaction.dataset.mood === mood) return;
+    bossReaction.dataset.mood = mood;
+    bossReaction.hidden = !mood;
+    bossReactionText.textContent = mood === 'hit' ? '顔面に直撃！' : mood === 'near' ? '真後ろだ！' : '';
+}
+
+function showResult() {
+    gameState = STATE.RESULT;
+    setGuard(false);
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('controls').classList.add('hidden');
+    document.getElementById('fever-banner').classList.add('hidden');
+    document.getElementById('result-screen').classList.remove('hidden');
+
+    const cfg = DIFFICULTIES[selectedDifficulty];
+    const distInt = Math.floor(distance);
+    const distPts = Math.round(distInt * 10 * cfg.scoreMult);
+    const extraPts = Math.round(bonusScore * cfg.scoreMult);
+    const totalRunPts = distPts + extraPts;
+
+    document.getElementById('result-badge').textContent = gatesCleared > 0
+        ? `🏃 DAY ${currentDay} で力尽きた…`
+        : '😱 サービス残業確定！';
+    document.getElementById('result-title').textContent = gatesCleared >= 2
+        ? `${distInt.toLocaleString()}m 逃げ切った伝説！`
+        : 'デスクに引き戻された…';
+    document.getElementById('result-reason').textContent = failReason;
+
+    const prevAccum = totalAccumulatedPts;
+    totalAccumulatedPts += totalRunPts;
+    localStorage.setItem('no_overtime_total_pts', String(totalAccumulatedPts));
+
+    const prevRec = bestRecords[selectedDifficulty] || { bestScore: 0, bestDist: 0 };
+    let isNewRecord = false;
+    if (totalRunPts > prevRec.bestScore) {
+        prevRec.bestScore = totalRunPts;
+        isNewRecord = true;
+    }
+    if (distInt > prevRec.bestDist) {
+        prevRec.bestDist = distInt;
+        isNewRecord = true;
+    }
+    bestRecords[selectedDifficulty] = prevRec;
+    localStorage.setItem('no_overtime_endless_records', JSON.stringify(bestRecords));
+
+    const nrBadge = document.getElementById('new-record-badge');
+    if (isNewRecord) nrBadge.classList.remove('hidden');
+    else nrBadge.classList.add('hidden');
+
+    const newlyUnlocked = RUN_FORMS.filter(f => prevAccum < f.reqPts && totalAccumulatedPts >= f.reqPts);
+    const unlockBanner = document.getElementById('unlock-banner');
+    if (newlyUnlocked.length > 0) {
+        const names = newlyUnlocked.map(f => `${f.icon}${f.name}`).join('・');
+        unlockBanner.textContent = `🎉 新退勤フォーム「${names}」解放！`;
+        unlockBanner.classList.remove('hidden');
+    } else {
+        unlockBanner.classList.add('hidden');
+    }
+
+    let rank = 'Cランク（残業予備軍）';
+    if (totalRunPts >= 20000) rank = 'GODランク（永久定時退社の神）';
+    else if (totalRunPts >= 12000) rank = 'SSSランク（定時退社の伝説）';
+    else if (totalRunPts >= 7500) rank = 'Sランク（鉄壁の定時帰宅マスター）';
+    else if (totalRunPts >= 4200) rank = 'Aランク（スマート退社社員）';
+    else if (totalRunPts >= 2000) rank = 'Bランク（一般社員）';
+
+    document.getElementById('stat-day').textContent = `DAY ${currentDay}`;
+    document.getElementById('stat-combo').textContent = `${maxCombo}回`;
+    document.getElementById('stat-perfect').textContent = `${perfectDeflectCount}回`;
+    document.getElementById('stat-time').textContent = `${playTime.toFixed(1)}s`;
+
+    document.getElementById('res-dist').textContent = distInt.toLocaleString();
+    document.getElementById('res-gates').textContent = gatesCleared;
+    document.getElementById('res-dist-pts').textContent = `${distPts.toLocaleString()} pts`;
+    document.getElementById('res-bonus-pts').textContent = `+${extraPts.toLocaleString()} pts`;
+    document.getElementById('res-total-pts').textContent = `${totalRunPts.toLocaleString()} pts`;
+    document.getElementById('res-rank').textContent = `評価：${rank}`;
+    document.getElementById('res-total-accum').textContent = `累計: ${totalAccumulatedPts.toLocaleString()} pts`;
+}
+
+// ==========================================
+// 10. Canvas リッチ描画レンダラー
+// ==========================================
+function draw() {
+    ctx.save();
+    if (screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
+
+    const groundY = getGroundY();
+    const activeDist = gameState === STATE.TITLE ? demoDistance : distance;
+    const lapDist = activeDist % LAP_DISTANCE;
+    const worldScroll = activeDist * PIXELS_PER_METER;
+
+    // 1. 3層パララックス背景
+    drawBackground(groundY, worldScroll, lapDist);
+
+    // 2. 300mごとの自動改札チェックポイント（近づくと毎回出現！）
+    if (gameState !== STATE.TITLE) {
+        const distToGate = LAP_DISTANCE - lapDist;
+        const gateX = distToGate * PIXELS_PER_METER + player.x;
+        if (gateX < W + 260) {
+            drawStationGate(gateX, groundY, distToGate < 2.2);
+        }
+        // 通過直後の改札も少し左へ流れ去るように描画
+        if (lapDist < 12 && gatesCleared > 0) {
+            const passedGateX = -lapDist * PIXELS_PER_METER + player.x;
+            if (passedGateX > -240) {
+                drawStationGate(passedGateX, groundY, true);
+            }
+        }
+    }
+
+    // 3. 床
+    drawFloor(groundY, worldScroll, lapDist);
+
+    // 4. 残像
+    afterimages.forEach(ai => {
+        ctx.save();
+        ctx.globalAlpha = (ai.life / ai.maxLife) * 0.35;
+        ctx.fillStyle = ai.color;
+        ctx.beginPath();
+        if (ai.isSliding) {
+            ctx.roundRect(ai.x - 24, ai.y - 26, 48, 22, 8);
+        } else {
+            ctx.roundRect(ai.x - 14, ai.y - 74, 28, 66, 10);
+        }
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // 5. アイテム
+    items.forEach((it, idx) => drawItem(it, groundY, idx));
+
+    // 6. 障害物
+    obstacles.forEach(ob => drawObstacle(ob, groundY));
+
+    // 7. 背後から猛追する上司軍団（タイトル画面でもデモ追走！）
+    const chaserX = gameState === STATE.TITLE ? Math.max(30, player.x - 115) : bossChaser.x;
+    drawBossSquad(chaserX, groundY);
+
+    // 8. 主人公
+    drawPlayer(player.x, groundY - player.y, groundY);
+
+    // 9. 衝撃波リング
+    shockwaves.forEach(sw => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife);
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    // 10. パーティクル
+    particles.forEach(pt => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // 次に当たる障害物の操作とタイミングを表示。
+    if (gameState === STATE.PLAYING && feverTimer <= 0) {
+        drawObstacleCue(groundY);
+        drawBossThrowCue(groundY);
+    }
+
+    // 12. スピード線
+    if (gameState === STATE.PLAYING && (feverTimer > 0 || boostTimer > 0 || lapDist >= 200 || currentDay >= 2)) {
+        drawSpeedLines();
+    }
+
+    // 13. 上司接近の脈打つ赤ビネット（画面左＆四隅）
+    if (gameState === STATE.PLAYING && feverTimer <= 0) {
+        const gapPx = Math.max(0, player.x - bossChaser.x - 30);
+        const danger = Math.max(0, Math.min(1, 1 - gapPx / 120));
+        if (danger > 0.15) {
+            const pulse = 0.75 + Math.sin(gameTime * (10 + danger * 16)) * 0.25;
+            const grad = ctx.createLinearGradient(0, 0, 220, 0);
+            grad.addColorStop(0, `rgba(220, 38, 38, ${danger * 0.58 * pulse})`);
+            grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 220, H);
+        }
+    }
+
+    // 14. スコアポップアップ
+    popups.forEach(pop => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (pop.life / pop.maxLife) * 1.5));
+        ctx.font = `900 ${pop.size}px "M PLUS Rounded 1c"`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4.5;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+    });
+
+    // 15. 画面フラッシュ
+    if (screenFlash > 0) {
+        ctx.save();
+        ctx.globalAlpha = screenFlash;
+        ctx.fillStyle = screenFlashColor;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+    }
+
+    // 16. 紙吹雪
+    confetti.forEach(c => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-6, -4, 12, 8);
+        ctx.restore();
+    });
+
+    ctx.restore();
+}
+
+const OBSTACLE_CUES = {
+    jump: { text: '↑ ジャンプ', color: '#0369a1', readyIn: 0.34 },
+    slide: { text: '↓ スライド', color: '#4338ca', readyIn: 0.50 },
+    guard: { text: '→ ガード', color: '#92400e', readyIn: 0.43 }
+};
+
+function drawObstacleCue(groundY) {
+    const leadTime = 1.45;
+    let next = null;
+    let seconds = leadTime;
+    for (const ob of obstacles) {
+        if (ob.smashed || ob.cleared || ob.vx >= 0) continue;
+        const contactX = player.x + 14 + ob.w / 2 - 6;
+        const eta = (ob.x - contactX) / -ob.vx;
+        if (eta >= 0 && eta < seconds) {
+            next = ob;
+            seconds = eta;
+        }
+    }
+    if (!next) return;
+
+    const cue = OBSTACLE_CUES[next.deflectable ? 'guard' : next.yOffset > 0 ? 'slide' : 'jump'];
+    const ready = seconds <= cue.readyIn;
+    const x = Math.min(W - 57, Math.max(player.x + 74, next.x));
+    const cueClearance = next.kind === 'gossip' ? 105 : 88;
+    let y = groundY - Math.max(cueClearance, next.yOffset + next.h + 23);
+    for (const item of items) {
+        if (!item.collected && Math.abs(item.x - x) < 68) {
+            y = Math.min(y, groundY - item.yOffset - 42);
+        }
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = cue.color;
+    ctx.strokeStyle = ready ? '#fef08a' : '#0f172a';
+    ctx.lineWidth = ready ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(-51, -17, 102, 34, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 12px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText(cue.text, 0, 2);
+    ctx.fillStyle = 'rgba(255,255,255,.30)';
+    ctx.fillRect(-37, 8, 74, 3);
+    ctx.fillStyle = ready ? '#fef08a' : '#ffffff';
+    ctx.fillRect(-37, 8, 74 * (1 - seconds / leadTime), 3);
+    ctx.restore();
+}
+
+function drawBossThrowCue(groundY) {
+    const paper = activeBossPaper();
+    const windup = bossChaser.throwWindup;
+    if (!paper && windup <= 0) return;
+    const total = BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT;
+    const impactX = player.x - 14 - ((paper?.w ?? 0) / 2 - 6);
+    const seconds = paper ? Math.max(0, (impactX - paper.x) / paper.vx) : windup + BOSS_THROW_FLIGHT;
+    const queued = paper ? paper.guardQueued : bossChaser.throwGuardQueued;
+    const x = Math.max(79, Math.min(W - 79, player.x - 62));
+    ctx.save();
+    ctx.translate(x, groundY - 174);
+    ctx.fillStyle = '#63274c';
+    ctx.strokeStyle = queued ? '#fef08a' : '#28152b';
+    ctx.lineWidth = queued ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(-72, -22, 144, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = '900 12px "M PLUS Rounded 1c"';
+    ctx.fillText('◀ 後ろから書類！', 0, -5);
+    ctx.font = '900 10px "M PLUS Rounded 1c"';
+    ctx.fillText(queued ? '反射予約済み' : 'ガードを1回押せば反射', 0, 9);
+    ctx.fillStyle = 'rgba(255,255,255,.26)';
+    ctx.fillRect(-58, 15, 116, 3);
+    ctx.fillStyle = queued ? '#fef08a' : '#fbcfe8';
+    ctx.fillRect(-58, 15, 116 * Math.min(1, Math.max(0, 1 - seconds / total)), 3);
+    ctx.restore();
+}
+
+function drawSpeedLines() {
+    ctx.save();
+    ctx.strokeStyle = feverTimer > 0 ? 'rgba(244, 114, 182, 0.35)' : 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = 2;
+    const count = feverTimer > 0 ? 12 : 7;
+    for (let i = 0; i < count; i++) {
+        const y = ((i * 97 + gameTime * 240) % (H - 120)) + 20;
+        const x = W - ((gameTime * 1450 + i * 213) % (W + 200));
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 90 + (i % 3) * 40, y);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+const BACKGROUNDS = [
+    {
+        image: loadCharacterSheet('./models/backgrounds/office.png'),
+        sky: ['#4b5c82', '#ab8194', '#f3c28e'],
+        floor: ['#b6a18b', '#796b60'],
+        base: '#8c7868',
+        seam: '#d5b79b',
+        skyline: true
+    },
+    {
+        image: loadCharacterSheet('./models/backgrounds/hall.png'),
+        sky: ['#131f2c', '#334d63', '#637c8a'],
+        floor: ['#9eb2bc', '#546d80'],
+        base: '#506875',
+        seam: '#c2d4db',
+        skyline: false
+    },
+    {
+        image: loadCharacterSheet('./models/backgrounds/station.png'),
+        sky: ['#111a34', '#36466e', '#9a7b90'],
+        floor: ['#839ba5', '#40596c'],
+        base: '#4d6670',
+        seam: '#dbb777',
+        skyline: true
+    }
+];
+
+function sceneryFor(lapDist) {
+    return BACKGROUNDS[Math.min(2, Math.floor(lapDist / 100))];
+}
+
+function drawFloor(groundY, worldScroll, lapDist) {
+    const scenery = sceneryFor(lapDist);
+    const floorHeight = H - groundY;
+    const surface = ctx.createLinearGradient(0, groundY, 0, H);
+    surface.addColorStop(0, scenery.floor[0]);
+    surface.addColorStop(1, scenery.floor[1]);
+    ctx.fillStyle = surface;
+    ctx.fillRect(0, groundY, W, floorHeight);
+
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(20,33,44,.24)';
+    ctx.beginPath();
+    const tileWidth = 82;
+    const offset = -(worldScroll % tileWidth);
+    for (let x = offset - 140; x < W + 140; x += tileWidth) {
+        ctx.moveTo(x, groundY);
+        ctx.lineTo(x + (x - W / 2) * .24, H);
+    }
+    for (const depth of [.16, .43, .81]) {
+        const y = groundY + floorHeight * depth;
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(0,0,0,.24)';
+    ctx.fillRect(0, groundY, W, 3);
+    ctx.fillStyle = scenery.seam;
+    ctx.globalAlpha = .62;
+    ctx.fillRect(0, groundY + 3, W, 1.3);
+    ctx.restore();
+}
+
+function cityLayer(seed, isNear) {
+    const layer = document.createElement('canvas');
+    layer.width = 1440;
+    layer.height = 240;
+    const painter = layer.getContext('2d');
+    const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+    };
+    let x = 10;
+    while (x < layer.width - 60) {
+        const width = Math.min(layer.width - x - 10, 25 + random() * 70);
+        const height = (isNear ? 37 : 48) + random() ** 1.2 * (isNear ? 154 : 178);
+        const top = layer.height - height;
+        const depth = isNear ? 'rgba(52,51,72,.88)' : 'rgba(79,70,99,.55)';
+        const wall = painter.createLinearGradient(x, top, x + width, top + height * .8);
+        wall.addColorStop(0, isNear ? 'rgba(84,70,87,.77)' : 'rgba(125,103,120,.46)');
+        wall.addColorStop(1, depth);
+        painter.fillStyle = wall;
+        painter.fillRect(x, top, width, height);
+        if (random() > .4) {
+            const setback = width * (.56 + random() * .24);
+            painter.fillRect(x + (width - setback) / 2, top - 5, setback, 5);
+        }
+        if (random() > .84) {
+            painter.fillRect(x + width * .68, top - 10, 1.5, 10);
+            painter.fillStyle = '#faae8a';
+            painter.fillRect(x + width * .68, top - 11, 1.7, 1.7);
+        }
+
+        const spacing = isNear ? 8.5 : 6;
+        for (let y = top + spacing; y < layer.height - 4; y += spacing) {
+            for (let column = x + 5; column < x + width - 4; column += spacing * 1.06) {
+                const lit = random();
+                if (lit < .52) continue;
+                painter.fillStyle = lit > .86
+                    ? isNear ? 'rgba(255,213,149,.63)' : 'rgba(255,218,163,.37)'
+                    : 'rgba(230,219,215,.15)';
+                painter.fillRect(column, y, spacing * .40, spacing * .30);
+            }
+        }
+        x += width + 4 + random() * 8;
+    }
+    return layer;
+}
+
+const CITY_LAYERS = [cityLayer(1859, false), cityLayer(1800, true)];
+
+function repeatBackground(image, worldScroll, speed, y, height, width = image.width * height / image.height) {
+    const offset = -(worldScroll * speed % width);
+    for (let x = offset; x < W; x += width) {
+        ctx.drawImage(image, x, y, width + .2, height);
+    }
+}
+
+function drawSky(scenery, groundY, worldScroll) {
+    const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+    sky.addColorStop(0, scenery.sky[0]);
+    sky.addColorStop(.56, scenery.sky[1]);
+    sky.addColorStop(1, scenery.sky[2]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, groundY);
+    if (!scenery.skyline) return;
+
+    const night = scenery === BACKGROUNDS[2];
+    const horizon = groundY - 25;
+    const bloomX = W * .66;
+    const bloomY = groundY * .76;
+    const bloom = ctx.createRadialGradient(bloomX, bloomY, 10, bloomX, bloomY, Math.max(W * .55, groundY * .65));
+    bloom.addColorStop(0, night ? 'rgba(255,181,141,.22)' : 'rgba(255,221,173,.48)');
+    bloom.addColorStop(1, 'transparent');
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, W, groundY);
+    const farHeight = Math.min(226, groundY * .56);
+    const nearHeight = Math.min(185, groundY * .48);
+    repeatBackground(CITY_LAYERS[0], worldScroll, .09, horizon - farHeight, farHeight);
+
+    const haze = ctx.createLinearGradient(0, horizon - farHeight, 0, horizon);
+    haze.addColorStop(0, 'transparent');
+    haze.addColorStop(1, night ? 'rgba(153,167,212,.19)' : 'rgba(236,186,157,.29)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, horizon - farHeight, W, farHeight);
+    repeatBackground(CITY_LAYERS[1], worldScroll, .21, horizon + 12 - nearHeight, nearHeight);
+}
+
+function drawBackground(groundY, worldScroll, lapDist) {
+    const scenery = sceneryFor(lapDist);
+    drawSky(scenery, groundY, worldScroll);
+
+    // 走路と背景の境界を明るく保ち、暗い服や小物の輪郭を読みやすくする。
+    const base = ctx.createLinearGradient(0, groundY - 40, 0, groundY);
+    base.addColorStop(0, scenery.base + '00');
+    base.addColorStop(.55, scenery.base);
+    base.addColorStop(1, scenery.floor[0]);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, groundY - 40, W, 40);
+
+    if (characterSheetReady(scenery.image)) {
+        const height = Math.min(groundY, 434);
+        const top = groundY - height;
+        if (top > 0 && scenery !== BACKGROUNDS[2]) {
+            const ceiling = ctx.createLinearGradient(0, 0, 0, top);
+            ceiling.addColorStop(0, scenery === BACKGROUNDS[0] ? '#4b4643' : '#13212d');
+            ceiling.addColorStop(1, scenery === BACKGROUNDS[0] ? '#786858' : '#10202a');
+            ctx.fillStyle = ceiling;
+            ctx.fillRect(0, 0, W, top + 1);
+        }
+        repeatBackground(scenery.image, worldScroll, .57, top, height);
+    }
+}
+
+// 3D小物アトラスの各セル内に収まる、透明余白を除いた範囲。
+const PROP_CELL = 384;
+const OFFICE_PROPS = {
+    copier: { cell: 0, crop: [76, 63, 231, 261], w: 47, h: 52 },
+    boomerang: { cell: 1, crop: [60, 78, 237, 253], w: 42, h: 45 },
+    phone: { cell: 2, crop: [103, 81, 164, 242], w: 31, h: 45 },
+    gate: { cell: 3, crop: [34, 20, 311, 339], w: 207, h: 226 }
+};
+const officePropsSheet = loadCharacterSheet('./models/office_props.png');
+const additionalPropsSheet = loadCharacterSheet('./models/additional_props.png');
+const ADDITIONAL_PROPS = {
+    overtime_sign: { cell: 0, crop: [33, 123, 318, 138], w: 86, h: 37 },
+    gossip: { cell: 1, crop: [89, 33, 206, 318], w: 43, h: 59 },
+    energy: { cell: 2, crop: [78, 33, 228, 318], w: 27, h: 38 },
+    heal: { cell: 3, crop: [33, 42, 318, 300], w: 36, h: 34 }
+};
+
+function drawProp(sheet, prop, x, y) {
+    const [left, top, width, height] = prop.crop;
+    const sx = (prop.cell % 2) * PROP_CELL + left;
+    const sy = Math.floor(prop.cell / 2) * PROP_CELL + top;
+    ctx.drawImage(sheet, sx, sy, width, height, x, y, prop.w, prop.h);
+}
+
+function drawStationGate(gx, groundY, isOpen) {
+    if (characterSheetReady(officePropsSheet)) {
+        const gate = OFFICE_PROPS.gate;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(gx, groundY + 1, 99, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawProp(officePropsSheet, gate, gx - 96, groundY - gate.h);
+
+        // 看板はベイク済みの面に文字を重ね、周回数を動的に表示する。
+        ctx.translate(gx - 1, groundY - 180);
+        ctx.rotate(0.105);
+        ctx.textAlign = 'center';
+        ctx.font = '900 13px "M PLUS Rounded 1c"';
+        ctx.fillStyle = '#f0fdf4';
+        ctx.fillText('定時退社駅', 0, 1);
+        ctx.font = '900 8px "M PLUS Rounded 1c"';
+        ctx.fillStyle = '#bbf7d0';
+        ctx.fillText(`DAY ${currentDay}  改札`, 0, 11);
+        ctx.restore();
+
+        if (isOpen) {
+            ctx.save();
+            ctx.fillStyle = '#bbf7d0';
+            ctx.shadowColor = '#4ade80';
+            ctx.shadowBlur = 16;
+            ctx.beginPath();
+            ctx.arc(gx - 80, groundY - 121, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+        return;
+    }
+    ctx.save();
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.fillRect(gx, groundY - 230, 195, 230);
+    ctx.strokeRect(gx, groundY - 230, 195, 230);
+
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(gx + 14, groundY - 205, 167, 44);
+    ctx.strokeRect(gx + 14, groundY - 205, 167, 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 18px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚉 定時退社駅', gx + 98, groundY - 177);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(gx + 34, groundY - 148, 128, 24);
+    ctx.fillStyle = '#4ade80';
+    ctx.font = '900 12px "M PLUS Rounded 1c"';
+    ctx.fillText(`DAY ${currentDay} 改札`, gx + 98, groundY - 132);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(gx + 18, groundY - 68, 96, 68);
+    ctx.strokeRect(gx + 18, groundY - 68, 96, 68);
+    ctx.fillStyle = isOpen ? '#4ade80' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(gx + 44, groundY - 54, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!isOpen) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(gx + 86, groundY - 52, 8, 36);
+    }
+    ctx.restore();
+}
+
+function drawItem(it, groundY, idx) {
+    const iy = groundY - it.yOffset + Math.sin(gameTime * 6 + idx) * 6;
+    ctx.save();
+    ctx.translate(it.x, iy);
+
+    ctx.fillStyle = it.kind === 'energy' ? 'rgba(245, 158, 11, 0.25)' : 'rgba(16, 185, 129, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + Math.sin(gameTime * 10) * 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pickup = ADDITIONAL_PROPS[it.kind];
+    if (pickup && characterSheetReady(additionalPropsSheet)) {
+        drawProp(additionalPropsSheet, pickup, -pickup.w / 2, -pickup.h / 2);
+        ctx.restore();
+        return;
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = it.kind === 'energy' ? '#f59e0b' : '#10b981';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '900 17px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText(it.kind === 'energy' ? '☕' : '💚', 0, 6);
+    ctx.restore();
+}
+
+function drawOvertimeSign(ob, groundY, centerY) {
+    const prop = ADDITIONAL_PROPS.overtime_sign;
+    const top = ob.h / 2 - prop.h;
+    if (!ob.smashed) {
+        // 細い吊り線を背景の天井につなぎ、看板本体の高さを読みやすくする。
+        const sceneryHeight = Math.min(groundY, 434);
+        const ceilingY = groundY - sceneryHeight * .87 - centerY;
+        ctx.strokeStyle = 'rgba(32, 45, 61, .42)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        for (const x of [-28, 28]) {
+            ctx.moveTo(x, ceilingY);
+            ctx.lineTo(x, top + 4);
+        }
+        ctx.stroke();
+    }
+
+    if (characterSheetReady(additionalPropsSheet)) {
+        drawProp(additionalPropsSheet, prop, -prop.w / 2, top);
+    } else {
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-prop.w / 2, top + 6, prop.w, prop.h - 6, 5);
+        ctx.fill();
+        ctx.stroke();
+    }
+    ctx.fillStyle = '#2a1a0d';
+    ctx.font = '900 13px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText('残業命令', 5, top + 24);
+}
+
+function drawObstacle(ob, groundY) {
+    const ox = ob.x;
+    const oy = groundY - ob.yOffset;
+    ctx.save();
+    ctx.translate(ox, oy - ob.h / 2);
+    ctx.rotate(ob.rot);
+
+    if (ob.kind === 'overtime_sign') {
+        drawOvertimeSign(ob, groundY, oy - ob.h / 2);
+        ctx.restore();
+        return;
+    }
+
+    const prop = OFFICE_PROPS[ob.kind];
+    if (prop && characterSheetReady(officePropsSheet)) {
+        if (ob.deflectable && !ob.smashed) {
+            const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
+            glow.addColorStop(0, 'rgba(252,211,77,.34)');
+            glow.addColorStop(1, 'rgba(252,211,77,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(-34, -34, 68, 68);
+        }
+        if (ob.kind === 'phone') ctx.translate(Math.sin(gameTime * 42) * 1.2, 0);
+        const top = ob.kind === 'copier' ? ob.h / 2 - prop.h : -prop.h / 2;
+        drawProp(officePropsSheet, prop, -prop.w / 2, top);
+        ctx.restore();
+        return;
+    }
+
+    const extra = ADDITIONAL_PROPS[ob.kind];
+    if (extra && characterSheetReady(additionalPropsSheet)) {
+        const floorProp = ob.kind === 'gossip';
+        if (floorProp && !ob.smashed) {
+            ctx.fillStyle = 'rgba(15,23,42,.22)';
+            ctx.beginPath();
+            ctx.ellipse(0, ob.h / 2, 27, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        const top = floorProp ? ob.h / 2 - extra.h : -extra.h / 2;
+        drawProp(additionalPropsSheet, extra, -extra.w / 2, top);
+        if (floorProp && !ob.smashed) drawGossipCaption(top - 20);
+        ctx.restore();
+        return;
+    }
+
+    if (ob.kind === 'copier') {
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-24, -24, 48, 48, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-18, -20, 36, 10);
+        ctx.fillStyle = Math.floor(gameTime * 10) % 2 === 0 ? '#ef4444' : '#fca5a5';
+        ctx.beginPath();
+        ctx.arc(12, -15, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-16, -2, 32, 10);
+        ctx.strokeRect(-16, -2, 32, 10);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 9px "M PLUS Rounded 1c"';
+        ctx.textAlign = 'center';
+        ctx.fillText('紙詰まり!', 0, 19);
+    } else if (ob.kind === 'gossip') {
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        [-14, 14].forEach(dx => {
+            ctx.beginPath();
+            ctx.arc(dx, -10, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundRect(dx - 10, 0, 20, 24, 5);
+            ctx.fill();
+            ctx.stroke();
+        });
+        drawGossipCaption(-32);
+    } else if (ob.kind === 'drink_bubble') {
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-44, -18, 88, 36, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '900 11px "M PLUS Rounded 1c"';
+        ctx.textAlign = 'center';
+        ctx.fillText('🍺今日飲むよね?', 0, 4);
+    } else if (ob.kind === 'boomerang') {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.fillRect(-19, -15, 38, 30);
+        ctx.strokeRect(-19, -15, 38, 30);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-13, -9, 26, 18);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 10px "M PLUS Rounded 1c"';
+        ctx.textAlign = 'center';
+        ctx.fillText('至急!', 0, 4);
+    } else if (ob.kind === 'phone') {
+        const vib = Math.sin(gameTime * 55) * 2;
+        ctx.translate(vib, 0);
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-15, -21, 30, 42, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fee2e2';
+        ctx.fillRect(-11, -15, 22, 28);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 13px "M PLUS Rounded 1c"';
+        ctx.textAlign = 'center';
+        ctx.fillText('📞', 0, 4);
+    }
+
+    ctx.restore();
+}
+
+function drawGossipCaption(y) {
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-28, y, 56, 19, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 10px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText('立ち話', 0, y + 13);
+}
+
+// 鬼気迫る上司軍団（DAY 1: 部長 / DAY 2: ＋課長 / DAY 3+: ＋専務の3人社畜トレイン！）
+// 3Dモデルを固定カメラで描き出した2.5Dキャラクター素材。
+const CHARACTER_CELL = 256;
+const CHARACTER_COLUMNS = 6;
+const RUN_FRAME_COUNT = 12;
+const PLAYER_POSE = { jumpUp: 12, jumpDown: 13, slide: 14, guard: 15 };
+const BOSS_POSE = { jumpUp: 36, jumpDown: 37, slide: 38, windup: 39, release: 40 };
+
+function loadCharacterSheet(file) {
+    const image = new Image();
+    image.src = file;
+    return image;
+}
+
+const employeeSheet = loadCharacterSheet('./models/employee_sprites.png');
+const bossSheet = loadCharacterSheet('./models/boss_sprites.png');
+
+function characterSheetReady(sheet) {
+    return sheet.complete && sheet.naturalWidth > 0;
+}
+
+function runFrame(phase) {
+    const progress = phase / (2 * Math.PI);
+    return Math.floor((progress - Math.floor(progress)) * RUN_FRAME_COUNT);
+}
+
+function drawCharacterFrame(sheet, frame, size) {
+    const sx = (frame % CHARACTER_COLUMNS) * CHARACTER_CELL;
+    const sy = Math.floor(frame / CHARACTER_COLUMNS) * CHARACTER_CELL;
+    // Blender側のアトラスで指定した足元アンカー（下から0.265m）。
+    const anchorY = 0.5 + 0.96 / 2.45;
+    ctx.drawImage(sheet, sx, sy, CHARACTER_CELL, CHARACTER_CELL,
+        -size / 2, -size * anchorY, size, size);
+}
+
+function drawBossSquad(leadX, groundY) {
+    const gapPx = Math.max(0, player.x - leadX - 30);
+    const danger = Math.max(0, Math.min(1, 1 - gapPx / 120));
+
+    // DAY 3以降：専務（最後尾）
+    if (currentDay >= 3 && gameState !== STATE.TITLE) {
+        drawSingleBoss(leadX - 76, groundY, '#4c1d95', '#f59e0b', '専務', 0.94, danger, 2.1, 2);
+    }
+    // DAY 2以降：課長（2番手）
+    if (currentDay >= 2 && gameState !== STATE.TITLE) {
+        drawSingleBoss(leadX - 40, groundY, '#0f172a', '#38bdf8', '課長', 0.96, danger, 1.1, 1);
+    }
+    // 先頭：鬼の部長（常に画面左側から猛追！）
+    drawSingleBoss(leadX, groundY, '#1e293b', '#ef4444', '部長', 1.05 + danger * 0.14, danger, 0, 0);
+}
+
+function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, danger, phaseOffset, variant) {
+    if (bx < -70) return;
+    const isLeader = variant === 0;
+    const showAction = isLeader && gameState !== STATE.TITLE;
+    const stunned = showAction && bossChaser.stunTimer > 0;
+    const hasSprite = characterSheetReady(bossSheet);
+    ctx.save();
+    ctx.translate(bx, groundY);
+    ctx.scale(scale, scale);
+
+    const phase = bossChaser.runPhase + phaseOffset;
+    const bounce = Math.abs(Math.sin(phase)) * 2.6;
+    const leg = Math.sin(phase) * 13;
+    const jumping = showAction && bossChaser.dodge === 'jump';
+    const sliding = showAction && bossChaser.dodge === 'slide';
+    const jumpProgress = jumping ? Math.min(1, bossChaser.dodgeAge / BOSS_JUMP_TIME) : 0;
+    const lift = jumping ? Math.sin(Math.PI * jumpProgress) * 61 : 0;
+
+    ctx.fillStyle = `rgba(15, 23, 42, ${0.28 - lift / 380})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 20 - lift / 8, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, -lift);
+    if (stunned && bossChaser.bonkAnim > 0) {
+        ctx.translate(0, -45);
+        ctx.rotate(-bossChaser.bonkAnim * 1.4);
+        ctx.translate(0, 45);
+    }
+    if (isLeader && danger > 0.35 && feverTimer <= 0) {
+        ctx.fillStyle = `rgba(239, 68, 68, ${danger * 0.26})`;
+        ctx.beginPath();
+        ctx.arc(0, -54 - bounce, 44 + Math.sin(phase) * 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    if (hasSprite) {
+        const stride = stunned ? 2 : runFrame(phase);
+        let frame = variant * RUN_FRAME_COUNT + stride;
+        if (showAction && !stunned && bossSheet.naturalHeight >= 7 * CHARACTER_CELL) {
+            if (jumping) frame = jumpProgress < 0.50 ? BOSS_POSE.jumpUp : BOSS_POSE.jumpDown;
+            else if (sliding) frame = BOSS_POSE.slide;
+            else if (bossChaser.throwWindup > 0) frame = BOSS_POSE.windup;
+            else if (bossChaser.throwRelease > 0) frame = BOSS_POSE.release;
+        }
+        drawCharacterFrame(bossSheet, frame, 125);
+        if (frame === BOSS_POSE.windup && characterSheetReady(officePropsSheet)) {
+            ctx.save();
+            ctx.translate(-13, -59);
+            ctx.rotate(-0.26);
+            ctx.scale(0.30, 0.30);
+            drawProp(officePropsSheet, OFFICE_PROPS.boomerang, -21, -25);
+            ctx.restore();
+        }
+        if (isLeader) {
+            ctx.font = '900 15px "M PLUS Rounded 1c"';
+            ctx.fillText(stunned ? '💫' : '💢', 13, sliding ? -46 : -99);
+        }
+    } else {
+        // 必死に走る脚
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, -28 - bounce);
+        ctx.lineTo(-4 - leg, -4);
+        ctx.moveTo(4, -28 - bounce);
+        ctx.lineTo(4 + leg, -4);
+        ctx.stroke();
+
+        // 前傾姿勢の胴体
+        ctx.save();
+        ctx.rotate(0.12 + danger * 0.12);
+
+        ctx.fillStyle = suitColor;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-18, -72 - bounce, 36, 46, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // 乱れたネクタイ
+        ctx.fillStyle = tieColor;
+        ctx.beginPath();
+        ctx.moveTo(2, -68 - bounce);
+        ctx.lineTo(15, -46 - bounce);
+        ctx.lineTo(4, -44 - bounce);
+        ctx.closePath();
+        ctx.fill();
+
+        // 主人公に向かって伸ばす腕！（接近するとグッと前に伸びて掴みかかる！）
+        const reach = isLeader ? (28 + danger * 24) : 22;
+        ctx.strokeStyle = suitColor;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(8, -58 - bounce);
+        ctx.lineTo(reach, -62 - bounce + Math.sin(phase * 1.3) * 2.5);
+        ctx.stroke();
+        // 掴みかかる手
+        ctx.fillStyle = '#fed7aa';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(reach + 4, -62 - bounce + Math.sin(phase * 1.3) * 2.5, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 頭部（接近すると顔が真っ赤に！）
+        ctx.fillStyle = danger > 0.55 ? '#fca5a5' : '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(2, -86 - bounce, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // バーコード頭／髪
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(2, -88 - bounce, 15, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+
+        // 見開いた目＆怒り眉
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(9, -86 - bounce, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(10.5, -86 - bounce, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(4, -93 - bounce);
+        ctx.lineTo(14, -89 - bounce);
+        ctx.stroke();
+
+        // 叫ぶ口
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.ellipse(10, -77 - bounce, 4.5, 3 + danger * 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 怒りマーク / スタン星
+        ctx.font = '900 15px "M PLUS Rounded 1c"';
+        ctx.fillText(stunned ? '💫' : '💢', 8, -98 - bounce);
+
+        ctx.restore();
+    }
+
+    ctx.restore();
+    // 役職タグ
+    ctx.fillStyle = '#0f172a';
+    const roleY = hasSprite ? 4 : -42 - bounce;
+    ctx.fillRect(-16, roleY, 32, 13);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 9px "M PLUS Rounded 1c"';
+    ctx.textAlign = 'center';
+    ctx.fillText(roleLabel, 0, roleY + 10);
+
+    // 顔の演出中やジャンプ中のぼくくんと重なるときは、走路からフキダシを外す。
+    const speechOverlap = player.y > 0
+        && player.x - 24 < bx + 160 * scale
+        && player.y + 90 > (114 + bounce) * scale
+        && player.y < (142 + bounce) * scale;
+    const throwing = showAction && (bossChaser.throwWindup > 0 || activeBossPaper());
+    if (isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
+        const shakeX = danger > 0.5 ? (Math.random() - 0.5) * 4 : 0;
+        const shakeY = danger > 0.5 ? (Math.random() - 0.5) * 4 : 0;
+        ctx.save();
+        ctx.translate(shakeX, shakeY);
+        ctx.fillStyle = danger > 0.6 ? '#fef2f2' : '#ffffff';
+        ctx.strokeStyle = danger > 0.6 ? '#dc2626' : '#0f172a';
+        ctx.lineWidth = danger > 0.6 ? 3 : 2;
+        ctx.beginPath();
+        ctx.roundRect(-18, -142 - bounce, 178, 28, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 11px "M PLUS Rounded 1c"';
+        ctx.textAlign = 'left';
+        ctx.fillText(bossChaser.shoutText, -10, -124 - bounce);
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+function drawPlayer(px, py, groundY) {
+    const shadowScale = Math.max(0.35, 1 - (groundY - py) / 240);
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(px, groundY + 1, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(player.scaleX, player.scaleY);
+
+    if (player.invulnTimer > 0 && Math.floor(gameTime * 18) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+    }
+
+    const isFever = feverTimer > 0;
+    const hasSprite = characterSheetReady(employeeSheet);
+    const headY = player.isSliding && hasSprite ? -34 : -76;
+
+    if (selectedForm === 'roll' && !player.isSliding) {
+        ctx.translate(0, -28);
+        ctx.rotate(gameTime * 16);
+        ctx.translate(0, 28);
+    } else if (selectedForm === 'beast' && !player.isSliding) {
+        ctx.translate(0, -18);
+        ctx.rotate(Math.PI * 0.42);
+    } else if (player.isSliding && !hasSprite) {
+        ctx.translate(0, -14);
+        ctx.rotate(-Math.PI * 0.42);
+    }
+
+    const legSwing = Math.sin(player.runCycle) * 14;
+    if (hasSprite) {
+        let frame = runFrame(player.runCycle);
+        if (player.isSliding) frame = PLAYER_POSE.slide;
+        else if (player.isGuarding && !isFever) frame = PLAYER_POSE.guard;
+        else if (player.y > 0) frame = player.vy > 0 ? PLAYER_POSE.jumpUp : PLAYER_POSE.jumpDown;
+        drawCharacterFrame(employeeSheet, frame, 120);
+    } else {
+        ctx.strokeStyle = isFever ? '#0284c7' : '#1e293b';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, -32);
+        ctx.lineTo(-4 - legSwing, -4);
+        ctx.moveTo(4, -32);
+        ctx.lineTo(4 + legSwing, -4);
+        ctx.stroke();
+
+        if (!isFever) {
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(6, -60);
+            ctx.lineTo(-14 - Math.sin(gameTime * 20) * 5, -50);
+            ctx.lineTo(-8, -44);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        ctx.fillStyle = isFever ? '#ec4899' : '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-14, -64, 28, 36, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        if (!isFever) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(-4, -64);
+            ctx.lineTo(8, -64);
+            ctx.lineTo(4, -52);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(10, -42, 16, 12);
+            ctx.strokeRect(10, -42, 16, 12);
+        }
+
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, headY, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, headY - 4, 15, Math.PI, Math.PI * 2);
+        ctx.fill();
+
+        // 表情（上司が近い時は冷や汗！）
+        const gapPx = player.x - bossChaser.x - 30;
+        if (isFever) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(2, headY - 5, 11, 6);
+        } else if (player.isGuarding) {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(4, headY - 2);
+            ctx.lineTo(10, headY - 2);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(7, headY - 2, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            if (gapPx < 75 && gameState === STATE.PLAYING) {
+                // 冷や汗滴
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(-8, headY - 4 + Math.sin(gameTime * 18) * 3, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    if (selectedForm === 'ninja' && (!hasSprite || !player.isSliding)) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-15, headY - 7, 30, 5);
+        ctx.beginPath();
+        ctx.moveTo(-15, headY - 5);
+        ctx.lineTo(-28, headY - 9 + Math.sin(gameTime * 24) * 3);
+        ctx.lineTo(-26, headY - 2 + Math.sin(gameTime * 24) * 3);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    if (!hasSprite) {
+        ctx.strokeStyle = isFever ? '#ec4899' : '#334155';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(0, -58);
+        if (selectedForm === 'ninja') {
+            ctx.lineTo(-28, -46);
+        } else {
+            ctx.lineTo(-legSwing * 0.8, -38);
+        }
+        ctx.stroke();
+    }
+
+    if (player.isGuarding && !isFever) {
+        const isJustWindow = (gameTime - player.guardStartTime) <= perfectGuardWindow();
+        if (!hasSprite) {
+            ctx.fillStyle = isJustWindow ? '#f59e0b' : '#10b981';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, headY, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        ctx.strokeStyle = isJustWindow ? 'rgba(245, 158, 11, 0.95)' : 'rgba(16, 185, 129, 0.85)';
+        ctx.fillStyle = isJustWindow ? 'rgba(251, 191, 36, 0.22)' : 'rgba(16, 185, 129, 0.16)';
+        ctx.lineWidth = isJustWindow ? 4 : 3;
+        ctx.beginPath();
+        ctx.arc(0, -46, 47, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fill();
+
+        ctx.font = '900 16px "M PLUS Rounded 1c"';
+        ctx.fillStyle = isJustWindow ? '#d97706' : '#059669';
+        ctx.fillText('♪', 24, headY - 16);
+    }
+
+    if (isFever) {
+        ctx.strokeStyle = 'rgba(236, 72, 153, 0.9)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, -44, 54 + Math.sin(gameTime * 22) * 5, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+// ==========================================
+// 11. メインループ起動
+// ==========================================
+let lastTimestamp = 0;
+function gameLoop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+    lastTimestamp = timestamp;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+window.onload = function () {
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
