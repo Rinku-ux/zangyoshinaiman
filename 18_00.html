@@ -4,426 +4,97 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>絶対に残業させないマン 〜エンドレス18:00脱出劇〜</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet">
-    <style>
-        * {
-            box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
-            -webkit-touch-callout: none;
-        }
-        body, html {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            font-family: 'M PLUS Rounded 1c', sans-serif;
-            background-color: #0f172a;
-            touch-action: none;
-        }
-        #game-canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-        }
-        .comic-border {
-            border: 3px solid #0f172a;
-            box-shadow: 0 4px 0 #0f172a;
-        }
-        .comic-btn {
-            border: 3px solid #0f172a;
-            box-shadow: 0 5px 0 #0f172a;
-            transition: transform 0.06s ease, box-shadow 0.06s ease, background-color 0.1s ease;
-        }
-        .comic-btn:active, .comic-btn.pressed {
-            transform: translateY(4px);
-            box-shadow: 0 1px 0 #0f172a;
-        }
-        @keyframes pulseGlow {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.06); }
-        }
-        .animate-pulse-glow {
-            animation: pulseGlow 0.42s infinite ease-in-out;
-        }
-        @keyframes cutIn {
-            0% { transform: translateX(40px) scale(0.92); opacity: 0; }
-            14% { transform: translateX(0) scale(1.04); opacity: 1; }
-            84% { transform: translateX(0) scale(1); opacity: 1; }
-            100% { transform: translateX(-40px) scale(0.96); opacity: 0; }
-        }
-        .animate-cut-in {
-            animation: cutIn 2.2s ease-out forwards;
-        }
-        @keyframes comboPop {
-            0% { transform: scale(1.45); }
-            100% { transform: scale(1); }
-        }
-        .combo-pop {
-            animation: comboPop 0.16s ease-out;
-        }
-        @keyframes dangerBlink {
-            0%, 100% { background-color: rgba(220, 38, 38, 0.95); transform: scale(1); }
-            50% { background-color: rgba(153, 27, 27, 0.98); transform: scale(1.05); }
-        }
-        .animate-danger {
-            animation: dangerBlink 0.35s infinite ease-in-out;
-        }
-        .control-key { display: none; }
-        #btn-guard.rear-guard-prompt {
-            outline: 3px solid #fde68a;
-            outline-offset: 3px;
-        }
-        @media (hover: hover) and (pointer: fine) {
-            #controls button {
-                flex-direction: row;
-                gap: .45rem;
-                padding: .5rem .6rem;
-                font-size: .75rem;
-            }
-            .control-touch { display: none; }
-            .control-key {
-                display: inline-grid;
-                place-items: center;
-                min-width: 1.5rem;
-                height: 1.5rem;
-                border: 1px solid #0f172a;
-                border-radius: .35rem;
-                background: rgba(255, 255, 255, .55);
-                line-height: 1;
-            }
-        }
-        .control-row { padding-bottom: env(safe-area-inset-bottom); }
-        #boss-reaction {
-            --reaction-accent: #ffb3a4;
-            position: absolute;
-            left: calc(100% + 12px);
-            top: -4px;
-            display: flex;
-            align-items: center;
-            width: 190px;
-            overflow: hidden;
-            gap: .45rem;
-            border: 2px solid var(--reaction-accent);
-            border-radius: 16px;
-            background: #421919;
-            box-shadow: 0 4px 0 #0f172a;
-            color: white;
-        }
-        #boss-reaction[hidden] { display: none; }
-        #boss-reaction[data-mood="hit"] {
-            --reaction-accent: #fcd34d;
-            background: #312347;
-        }
-        .boss-face {
-            width: 90px;
-            height: 90px;
-            flex: 0 0 90px;
-            align-self: stretch;
-            background: radial-gradient(ellipse at center, #f87171 0, transparent 72%);
-            background-image: url('./models/boss_faces.png'), radial-gradient(ellipse at center, #f87171 0, transparent 72%);
-            background-size: 200% 100%, 100% 100%;
-            background-position: left center;
-            background-repeat: no-repeat;
-        }
-        #boss-reaction[data-mood="hit"] .boss-face { background-position: right center, left center; }
-        .boss-reaction-name { color: var(--reaction-accent); }
-        @media (max-width: 800px) {
-            #boss-reaction { left: auto; right: 0; top: calc(100% + 7px); width: 162px; }
-            .boss-face { width: 74px; height: 74px; flex-basis: 74px; }
-        }
-        @media (pointer: coarse), (max-width: 640px) {
-            .control-row > div { flex: 2 1 0; min-width: 0; }
-            .control-row > #btn-guard { flex: 1 1 0; min-width: 0; }
-        }
-        @media (max-width: 430px) {
-            #controls button { min-width: 0; padding-inline: .3rem; font-size: .72rem; }
-        }
-    </style>
+    <link rel="stylesheet" href="./game.css">
 </head>
-<body class="relative w-full h-full overflow-hidden bg-slate-900">
-
-    <!-- メインゲームキャンバス -->
-    <canvas id="game-canvas"></canvas>
-
-    <!-- 上部HUD（プレイ中のみ表示） -->
-    <div id="hud" class="hidden absolute top-0 left-0 right-0 p-2.5 sm:p-4 pointer-events-none flex flex-col gap-1.5 z-10">
-        <div class="flex justify-between items-start gap-2">
-            <!-- 走行距離＆エンドレスDAY・改札ゲージ -->
-            <div class="bg-white/95 backdrop-blur-sm rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 comic-border flex-1 max-w-[270px]">
-                <div class="flex justify-between items-baseline gap-1">
-                    <span id="hud-zone" class="text-[11px] sm:text-xs font-extrabold text-indigo-600 truncate">🏢 DAY 1 オフィス</span>
-                    <span id="hud-dist" class="text-base sm:text-xl font-black text-slate-900 whitespace-nowrap">0 <span class="text-xs font-bold">m</span></span>
-                </div>
-                <div class="relative w-full h-3 bg-slate-200 rounded-full overflow-hidden mt-1 border border-slate-400">
-                    <div id="hud-progress" class="h-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 transition-all duration-75" style="width: 0%"></div>
-                    <div class="absolute top-0 bottom-0 left-1/3 w-[1.5px] bg-white/80"></div>
-                    <div class="absolute top-0 bottom-0 left-2/3 w-[1.5px] bg-white/80"></div>
-                </div>
-                <div class="flex justify-between items-center mt-1 text-[10px] font-extrabold text-slate-500">
-                    <span id="hud-diff-badge">💼 中堅社員</span>
-                    <span id="hud-next-gate" class="text-emerald-700">改札まで 300m</span>
-                    <span id="hud-score" class="text-slate-900 font-black">0 pts</span>
-                </div>
-            </div>
-
-            <!-- 中央：コンボ -->
-            <div class="flex flex-col items-center gap-1">
-                <div id="hud-combo-wrap" class="hidden flex-col items-center bg-slate-900/90 text-amber-300 px-3 py-1 rounded-2xl border-2 border-amber-400 shadow-lg">
-                    <span id="hud-combo" class="text-lg sm:text-2xl font-black leading-none">2 COMBO</span>
-                    <span id="hud-combo-mult" class="text-[10px] font-extrabold text-white">スコア x1.1</span>
-                </div>
-            </div>
-
-            <!-- 右側：定時メンタル（ハート）＆有給ゲージ＆ボタン -->
-            <div class="bg-white/95 backdrop-blur-sm rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 comic-border flex flex-col items-end min-w-[160px] sm:min-w-[205px]">
-                <div class="flex items-center justify-between w-full gap-1.5">
-                    <div id="hud-hearts" class="text-sm sm:text-base tracking-tight">❤️❤️❤️</div>
-                    <div class="flex items-center gap-1 pointer-events-auto">
-                        <button id="btn-mute" title="音量切替" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-full border border-slate-300 font-bold text-slate-700">
-                            🔊
-                        </button>
-                        <button id="btn-pause" title="一時停止 (Esc/P)" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-full border border-slate-300 font-bold text-slate-700">
-                            ⏸
-                        </button>
-                    </div>
-                </div>
-                <!-- 有給休暇無双（フィーバー）ゲージ -->
-                <div class="w-full mt-1.5">
-                    <div class="flex justify-between text-[10px] font-black">
-                        <span id="fever-label" class="text-amber-600">🌺 有給ゲージ</span>
-                        <span id="fever-pct" class="text-slate-600">0%</span>
-                    </div>
-                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-0.5 border border-slate-400">
-                        <div id="hud-fever-bar" class="h-full bg-gradient-to-r from-amber-400 to-pink-500 transition-all duration-75" style="width: 0%"></div>
-                    </div>
-                </div>
-            </div>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="hud" class="hidden">
+    <div class="route">
+        <div class="line"><span id="hud-zone"></span><strong id="hud-dist"></strong></div>
+        <div class="track"><div id="hud-progress"></div></div>
+        <div class="line"><span id="hud-next-gate"></span><span id="hud-score"></span></div>
+    </div>
+    <div class="status">
+        <div class="line">
+            <span id="hud-hearts"></span>
+            <button id="btn-mute" aria-label="消音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="sound" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg></button>
+            <button id="btn-pause" aria-label="一時停止" title="一時停止 (Esc)"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg></button>
         </div>
-
-        <!-- 部長との距離チェイスメーター -->
-        <div class="relative self-center w-full max-w-xs">
-            <div class="bg-slate-900/80 backdrop-blur-xs rounded-full px-3 py-1 border-2 border-slate-950 flex items-center gap-2 shadow-md">
-                <span class="text-[10px] font-black text-rose-400 whitespace-nowrap">👹 上司距離</span>
-                <div class="relative flex-1 h-2 bg-slate-700 rounded-full overflow-hidden">
-                    <div id="hud-boss-bar" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75" style="width: 30%"></div>
-                </div>
-                <span id="hud-boss-dist" class="text-[10px] font-black text-white w-10 text-right">4.5m</span>
+        <div class="line"><span id="fever-label">有給</span><div class="track"><div id="hud-fever-bar"></div></div></div>
+    </div>
+    <div class="chase">
+        部長<div class="track"><div id="hud-boss-bar"></div></div><span id="hud-boss-dist"></span>
+        <div id="boss-reaction" role="status" hidden><div class="boss-face"></div><span id="boss-reaction-text"></span></div>
+    </div>
+    <div id="hud-combo-wrap" class="hidden"><strong id="hud-combo"></strong> <span id="hud-combo-mult"></span></div>
+    <div id="fever-banner" class="hidden">有給休暇中</div>
+    <div id="zone-cutin" class="hidden"></div>
+</div>
+<div id="controls" class="hidden">
+    <button id="btn-jump"><kbd>↑</kbd>ジャンプ</button>
+    <button id="btn-slide"><kbd>↓</kbd>スライド</button>
+    <button id="btn-guard"><kbd>→</kbd>ガード</button>
+</div>
+<div id="pause-screen" class="overlay hidden">
+    <section><h2>休憩中</h2>
+        <button class="primary" id="btn-resume">つづける</button>
+        <button id="btn-pause-retry">最初から</button>
+        <button id="btn-pause-title">タイトルへ</button>
+    </section>
+</div>
+<main id="title-screen">
+    <div class="art" aria-hidden="true">
+        <div class="clock"></div>
+        <div class="office"></div>
+        <div class="speed"></div>
+        <img class="boss" src="models/boss_cover.png" alt="">
+        <img class="runner" src="models/employee_cover.png" alt="">
+    </div>
+    <div class="menu">
+        <h1><small>18:00</small>絶対に<em>残業</em><br>させないマン</h1>
+        <div class="choices">
+            <div class="line">難易度<span id="title-best-record"></span></div>
+            <div id="difficulty-selector">
+                <button data-diff="0" class="diff-btn" aria-pressed="false">新入社員</button>
+                <button data-diff="1" class="diff-btn" aria-pressed="true">中堅社員</button>
+                <button data-diff="2" class="diff-btn" aria-pressed="false">社畜エース</button>
             </div>
-            <div id="boss-reaction" role="status" hidden>
-                <div class="boss-face" aria-hidden="true"></div>
-                <div class="pr-2">
-                    <div class="boss-reaction-name text-[10px] font-black">鬼の部長</div>
-                    <div id="boss-reaction-text" class="text-xs font-black"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- フィーバー突入バナー -->
-        <div id="fever-banner" class="hidden self-center bg-gradient-to-r from-amber-400 via-pink-500 to-amber-400 text-white font-black text-xs sm:text-base px-5 py-1.5 rounded-full comic-border animate-pulse-glow shadow-xl">
-            🌺 有給休暇無双発動！！上司も障害物も吹っ飛ばせ！ 🌺
-        </div>
-
-        <!-- ゾーン・周回切替カットインバナー -->
-        <div id="zone-cutin" class="hidden self-center bg-slate-900/95 text-white font-black text-xs sm:text-base px-6 py-1.5 rounded-full border-2 border-amber-400 shadow-xl text-center">
-            🚪 廊下・EVホール突入！
+            <button class="primary" id="btn-start">退勤する<span aria-hidden="true">→</span></button>
+            <div class="links"><button onclick="document.querySelector('#forms').showModal()">走り方 <b id="form-name"></b></button><button onclick="document.querySelector('#guide').showModal()">遊び方</button></div>
         </div>
     </div>
-
-    <!-- 下部アクションコントローラー（プレイ中のみ表示） -->
-    <div id="controls" class="hidden absolute bottom-0 left-0 right-0 p-2.5 sm:p-4 flex flex-col gap-2 z-10 pointer-events-none">
-        <div class="control-row flex justify-between items-end gap-2.5 w-full max-w-xl mx-auto">
-            <!-- 左側：ジャンプ＆スライディング -->
-            <div class="flex gap-2 flex-1">
-                <button id="btn-jump" class="pointer-events-auto flex-1 py-3 sm:py-3.5 px-2 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
-                    <kbd class="control-key" aria-hidden="true">↑</kbd>
-                    <span class="control-touch text-lg sm:text-2xl leading-none">⬆️</span>
-                    <span>ジャンプ</span>
-                    <span class="control-touch text-[9px] font-extrabold text-slate-700">2段OK</span>
-                </button>
-                <button id="btn-slide" class="pointer-events-auto flex-1 py-3 sm:py-3.5 px-2 rounded-2xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
-                    <kbd class="control-key" aria-hidden="true">↓</kbd>
-                    <span class="control-touch text-lg sm:text-2xl leading-none">⬇️</span>
-                    <span>スライディング</span>
-                    <span class="control-touch text-[9px] font-extrabold text-slate-800">長押し継続</span>
-                </button>
-            </div>
-
-            <!-- 右側：聞こえないフリ（定時バリア） -->
-            <button id="btn-guard" class="pointer-events-auto flex-1 max-w-[190px] py-3 sm:py-3.5 px-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base comic-btn flex flex-col items-center justify-center shadow-lg">
-                <kbd class="control-key" aria-hidden="true">→</kbd>
-                <span class="control-touch text-lg sm:text-2xl leading-none">🎧</span>
-                <span>聞こえないフリ</span>
-                <span class="control-touch text-[9px] font-extrabold text-slate-800">直前発動で上司へ撃ち返し!</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- ポーズオーバーレイ -->
-    <div id="pause-screen" class="hidden absolute inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 z-30">
-        <div class="bg-white rounded-3xl p-6 max-w-xs w-full comic-border text-center flex flex-col gap-3 shadow-2xl">
-            <div class="inline-block mx-auto bg-slate-800 text-white font-black text-xs px-3 py-1 rounded-full">
-                ☕ ちょっと休憩（一時停止）
-            </div>
-            <h2 class="text-2xl font-black text-slate-900">PAUSE</h2>
-            <button id="btn-resume" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg comic-btn">
-                ▶ 退社ダッシュ再開
-            </button>
-            <button id="btn-pause-retry" class="w-full py-2.5 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-sm comic-btn">
-                🔄 最初からやり直す
-            </button>
-            <button id="btn-pause-title" class="w-full py-2.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-sm comic-btn">
-                🏠 タイトルへ戻る
-            </button>
-        </div>
-    </div>
-
-    <!-- タイトルオーバーレイ -->
-    <div id="title-screen" class="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 z-30 overflow-y-auto">
-        <div class="bg-white/95 rounded-3xl p-4 sm:p-6 max-w-md w-full comic-border text-center flex flex-col gap-3 shadow-2xl my-auto">
-            <div class="flex items-center justify-between">
-                <span class="bg-rose-600 text-white font-black text-[11px] px-3 py-1 rounded-full border-2 border-slate-900">
-                    ♾️ エンドレス18:00脱出劇！
-                </span>
-                <span id="title-accum-pts" class="text-[11px] font-black text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300">
-                    累計 0 pts
-                </span>
-            </div>
-
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
-                    絶対に残業させないマン<br>
-                    <span class="text-base sm:text-lg text-indigo-600">〜無限の定時退社ダッシュ〜</span>
-                </h1>
-                <p class="text-[11px] font-bold text-slate-500 mt-0.5">
-                    300mごとの改札を突破し続けろ！DAYが進むほど上司が増殖して猛追！！
-                </p>
-            </div>
-
-            <!-- 難易度選択 -->
-            <div class="flex flex-col gap-1">
-                <div class="flex justify-between items-center px-1">
-                    <span class="text-[11px] font-black text-slate-500">▼ 社畜レベル（難易度）</span>
-                    <span id="title-best-record" class="text-[10px] font-extrabold text-emerald-700">BEST: 未記録</span>
-                </div>
-                <div class="grid grid-cols-3 gap-1.5" id="difficulty-selector">
-                    <button type="button" data-diff="0" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center">
-                        <span>🔰 新入社員</span>
-                        <span class="text-[9px] font-bold">甘口・ライフ4</span>
-                    </button>
-                    <button type="button" data-diff="1" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-900 bg-emerald-400 text-slate-950 font-black text-xs flex flex-col items-center shadow-sm">
-                        <span>💼 中堅社員</span>
-                        <span class="text-[9px] font-bold">中辛・おすすめ</span>
-                    </button>
-                    <button type="button" data-diff="2" class="diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center">
-                        <span>🔥 社畜エース</span>
-                        <span class="text-[9px] font-bold">激辛・鬼追走</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- アンロック式：退勤フォーム選択 -->
-            <div class="flex flex-col gap-1">
-                <div class="flex justify-between items-center px-1">
-                    <span class="text-[11px] font-black text-slate-500">▼ 退勤フォーム（固有特性あり）</span>
-                    <span id="form-perk-desc" class="text-[10px] font-extrabold text-indigo-600">バランス型</span>
-                </div>
-                <div class="grid grid-cols-2 gap-1.5" id="form-selector">
-                    <!-- JSで動的生成 -->
-                </div>
-            </div>
-
-            <!-- 操作ガイド -->
-            <div class="bg-indigo-50 rounded-2xl p-2.5 border-2 border-indigo-200 text-left text-[11px] sm:text-xs text-slate-700 space-y-1 font-bold">
-                <p>👹 <span class="text-rose-700">常に背後から上司が猛追！</span>転んだり長押しガードすると一気に詰め寄られる！</p>
-                <p>🎧 <span class="text-amber-700">直前「聞こえないフリ」でジャスト反射！</span>書類を部長の顔面に撃ち返して吹き飛ばせ！</p>
-                <p>🚉 <span class="text-emerald-700">300m改札突破でライフ回復＆次のDAYへ！</span>限界まで逃げ続けろ！</p>
-            </div>
-
-            <button id="btn-start" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xl comic-btn">
-                ♾️ エンドレス退社ダッシュ！
-            </button>
-            <p class="text-[10px] text-slate-500 font-bold">PC：↑/Space ジャンプ・↓ スライディング・→/Shift 聞こえないフリ・Esc ポーズ</p>
-        </div>
-    </div>
-
-    <!-- リザルトオーバーレイ（残業確定） -->
-    <div id="result-screen" class="hidden absolute inset-0 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 z-30 overflow-y-auto">
-        <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-md w-full comic-border text-center flex flex-col gap-3 shadow-2xl my-auto">
-            <div class="flex items-center justify-center gap-2">
-                <div id="result-badge" class="inline-block bg-red-600 text-white font-black text-xs px-3 py-1 rounded-full border-2 border-slate-900">
-                    😱 サービス残業確定！
-                </div>
-                <div id="new-record-badge" class="hidden inline-block bg-amber-400 text-slate-950 font-black text-xs px-2.5 py-1 rounded-full border-2 border-slate-900 animate-pulse-glow">
-                    🏆 NEW RECORD!
-                </div>
-            </div>
-            <h2 id="result-title" class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
-                デスクに引き戻された…
-            </h2>
-            <p id="result-reason" class="text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 py-2 px-3 rounded-xl border border-slate-300">
-                「君ならすぐ終わるでしょ」という根拠のない信頼により残業確定！
-            </p>
-
-            <!-- 新フォーム解放通知 -->
-            <div id="unlock-banner" class="hidden bg-amber-300 text-slate-950 font-black text-xs py-1.5 px-3 rounded-xl border-2 border-slate-900 animate-bounce">
-                🎉 新しい退勤フォームが解放されました！
-            </div>
-
-            <!-- プレイスタッツ -->
-            <div class="grid grid-cols-4 gap-1.5 text-center">
-                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
-                    <div class="text-[9px] font-bold text-slate-500">到達DAY</div>
-                    <div id="stat-day" class="text-sm font-black text-emerald-600">DAY 1</div>
-                </div>
-                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
-                    <div class="text-[9px] font-bold text-slate-500">最大コンボ</div>
-                    <div id="stat-combo" class="text-sm font-black text-slate-900">0</div>
-                </div>
-                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
-                    <div class="text-[9px] font-bold text-slate-500">上司撃退</div>
-                    <div id="stat-perfect" class="text-sm font-black text-amber-600">0回</div>
-                </div>
-                <div class="bg-slate-100 rounded-xl p-1.5 border border-slate-200">
-                    <div class="text-[9px] font-bold text-slate-500">逃走時間</div>
-                    <div id="stat-time" class="text-sm font-black text-indigo-600">0.0s</div>
-                </div>
-            </div>
-
-            <!-- スコア内訳 -->
-            <div class="bg-indigo-50 rounded-2xl p-3.5 border-2 border-indigo-200 flex flex-col gap-1.5">
-                <div class="flex justify-between text-xs sm:text-sm font-extrabold text-slate-600">
-                    <span>総逃走距離（<span id="res-dist">0</span>m / 改札<span id="res-gates">0</span>回突破）</span>
-                    <span id="res-dist-pts">0 pts</span>
-                </div>
-                <div class="flex justify-between text-xs sm:text-sm font-extrabold text-emerald-700">
-                    <span>回避・反射・改札突破ボーナス</span>
-                    <span id="res-bonus-pts">+0 pts</span>
-                </div>
-                <div class="border-t-2 border-dashed border-indigo-300 my-0.5"></div>
-                <div class="flex justify-between items-baseline">
-                    <span class="text-sm font-black text-slate-900">退勤スコア</span>
-                    <span id="res-total-pts" class="text-2xl sm:text-3xl font-black text-indigo-600">0 pts</span>
-                </div>
-                <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 mt-0.5">
-                    <span id="res-rank" class="text-amber-700 font-black">評価：Bランク</span>
-                    <span id="res-total-accum">累計: 0 pts</span>
-                </div>
-            </div>
-
-            <div class="flex flex-col sm:flex-row gap-2.5 mt-1">
-                <button id="btn-retry" class="flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg comic-btn">
-                    🔄 0.5秒で即リトライ
-                </button>
-                <button id="btn-to-title" class="py-3 px-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-xs sm:text-sm comic-btn">
-                    フォーム・難易度変更
-                </button>
-            </div>
-            <p class="text-[10px] text-slate-400 font-bold">Space / Enter キーでも即リトライできます</p>
-        </div>
-    </div>
+</main>
+<dialog id="forms">
+    <h2>走り方</h2>
+    <div class="line" id="title-accum-pts"></div>
+    <div id="form-selector"></div>
+    <p id="form-perk-desc"></p>
+    <form method="dialog"><button class="primary">決定</button></form>
+</dialog>
+<dialog id="guide">
+    <h2>遊び方</h2>
+    <p>部長を振り切って改札へ。<br>300mごとにライフが回復します。</p>
+    <p>↑　ジャンプは空中でもう一度<br>↓　長押しでスライド<br>→　ガードで書類を打ち返す</p>
+    <p>背後からの書類は、予告が出たら<br>ガードを一度押せばOK。</p>
+    <form method="dialog"><button class="primary">戻る</button></form>
+</dialog>
+<div id="result-screen" class="overlay hidden">
+    <section>
+        <div class="line"><span id="stat-day"></span><b id="new-record-badge" class="hidden">自己ベスト</b></div>
+        <h2 id="result-title">残業確定</h2>
+        <p id="result-reason"></p>
+        <div class="line totals"><strong><span id="res-dist"></span> m</strong><span id="res-total-pts"></span></div>
+        <div class="line"><span id="res-rank"></span><span id="res-total-accum"></span></div>
+        <details><summary>内訳</summary>
+            <div class="line">改札 <span id="res-gates"></span>最大コンボ <span id="stat-combo"></span></div>
+            <div class="line">撃退 <span id="stat-perfect"></span>時間 <span id="stat-time"></span></div>
+            <div class="line">距離 <span id="res-dist-pts"></span>ボーナス <span id="res-bonus-pts"></span></div>
+        </details>
+        <p id="unlock-banner" class="hidden"></p>
+        <button class="primary" id="btn-retry">もう一度</button>
+        <button id="btn-to-title">タイトルへ</button>
+    </section>
+</div>
 
 <script>
 /**
@@ -848,7 +519,7 @@ const PIXELS_PER_METER = 48;
 
 const DIFFICULTIES = [
     {
-        name: '🔰 新入社員',
+        name: '新入社員',
         baseSpeed: 9.6,
         maxHearts: 4,
         spawnInterval: 2.85,
@@ -858,7 +529,7 @@ const DIFFICULTIES = [
         scoreMult: 1.0
     },
     {
-        name: '💼 中堅社員',
+        name: '中堅社員',
         baseSpeed: 11.0,
         maxHearts: 3,
         spawnInterval: 2.40,
@@ -868,7 +539,7 @@ const DIFFICULTIES = [
         scoreMult: 1.3
     },
     {
-        name: '🔥 社畜エース',
+        name: '社畜エース',
         baseSpeed: 13.6,
         maxHearts: 3,
         spawnInterval: 1.90,
@@ -880,26 +551,17 @@ const DIFFICULTIES = [
 ];
 
 const RUN_FORMS = [
-    { id: 'normal', icon: '👔', name: 'ノーマル社員走法', reqPts: 0,    perk: 'バランス型（クセなし）' },
-    { id: 'ninja',  icon: '🥷', name: '忍者走り',         reqPts: 1500, perk: '2段ジャンプ力 +12%' },
-    { id: 'beast',  icon: '🐕', name: '四足歩行ダッシュ', reqPts: 3500, perk: 'スライディング中スピードUP' },
-    { id: 'roll',   icon: '🤸', name: '回転レシーブ走法', reqPts: 6000, perk: 'ジャスト反射の受付時間拡大' }
+    { id: 'normal', name: '標準', reqPts: 0,    perk: '基本の走り方。' },
+    { id: 'ninja',  name: '忍者走り',         reqPts: 1500, perk: '2段ジャンプ力 +12%' },
+    { id: 'beast',  name: '四足走り', reqPts: 3500, perk: 'スライド中に加速' },
+    { id: 'roll',   name: '回転レシーブ', reqPts: 6000, perk: '直前ガードの受付時間が延びる' }
 ];
 
 const OVERTIME_EXCUSES = [
-    '「君ならすぐ終わるでしょ」という根拠のない信頼により、終電を逃した！',
-    'エレベーター前の立ち話の輪に捕まり、気づいたら22時だった！',
-    '帰り際の「ちょっと今いい？」が2時間の緊急ミーティングに進化した！',
-    'コピー機の紙詰まりを直した優しさが仇となり、全社員の印刷係に任命された！',
-    '「今日空いてるよね？」の飲み会強制連行から二次会カラオケコースへ突入！',
-    '「あと1スライドだけ直して」が全50ページの資料作り直しに発展した！'
-];
-
-const LOOP_EXCUSES = [
-    '🚉 改札突破！…と思ったら次の日の18:00だった！（DAY UP・❤️回復）',
-    '🚉 改札突破！…しかし課長も合流して追ってきた！（❤️回復）',
-    '🚉 改札突破！…専務まで参戦！3人編成の社畜トレイン発進！（❤️回復）',
-    '🚉 改札突破！…定時という概念が壊れ始めた！（スピードUP・❤️回復）'
+    '「ちょっといい？」から、もう2時間。',
+    '最後の一枚が、印刷待ちです。',
+    '「あと一か所」が、全ページでした。',
+    '会議の議題は、残業の削減。'
 ];
 
 // ==========================================
@@ -912,7 +574,7 @@ let bestRecords = JSON.parse(localStorage.getItem('no_overtime_endless_records')
 let gameState = STATE.TITLE;
 
 let distance = 0;
-let demoDistance = 0;
+
 let playTime = 0;
 let gameTime = 0;
 let currentDay = 1;        // 1, 2, 3... エンドレス周回数
@@ -958,7 +620,7 @@ const bossChaser = {
     x: 52,            // 普段から画面左側にハッキリ見える！
     minX: 34,         // これ以上左には下がらない（常時視界に入って圧をかける）
     shoutTimer: 0,
-    shoutText: 'おい！18時だぞ残業しろ！',
+    shoutText: 'もう帰るの？',
     stunTimer: 0,
     bonkAnim: 0,      // 書類直撃で吹き飛ぶ演出用
     reactionTime: 0,
@@ -1031,12 +693,13 @@ function updateTitleMeta() {
     const rec = bestRecords[selectedDifficulty];
     const bestEl = document.getElementById('title-best-record');
     if (rec) {
-        bestEl.textContent = `🏆 BEST: ${rec.bestDist}m (${rec.bestScore.toLocaleString()}pts)`;
+        bestEl.textContent = `自己ベスト ${rec.bestDist.toLocaleString()} m`;
     } else {
-        bestEl.textContent = 'BEST: 未記録';
+        bestEl.textContent = '';
     }
     const formObj = RUN_FORMS.find(f => f.id === selectedForm) || RUN_FORMS[0];
-    document.getElementById('form-perk-desc').textContent = `特性：${formObj.perk}`;
+    document.getElementById('form-perk-desc').textContent = formObj.perk;
+    document.getElementById('form-name').textContent = formObj.name;
 }
 
 function renderFormSelector() {
@@ -1051,18 +714,16 @@ function renderFormSelector() {
         const btn = document.createElement('button');
         btn.type = 'button';
         if (unlocked) {
-            btn.className = isSelected
-                ? 'py-1.5 px-2 rounded-xl border-2 border-slate-900 bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm text-left'
-                : 'py-1.5 px-2 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 text-left';
-            btn.innerHTML = `<span class="text-base">${form.icon}</span><span class="truncate">${form.name}</span>`;
+            btn.setAttribute('aria-pressed', isSelected);
+            btn.textContent = form.name;
             btn.addEventListener('click', () => {
                 selectedForm = form.id;
                 renderFormSelector();
                 updateTitleMeta();
             });
         } else {
-            btn.className = 'py-1.5 px-2 rounded-xl border-2 border-slate-200 bg-slate-100 text-slate-400 font-bold text-xs flex items-center gap-1.5 text-left cursor-not-allowed';
-            btn.innerHTML = `<span class="text-base">🔒</span><span class="truncate text-[10px]">累計${form.reqPts.toLocaleString()}pts</span>`;
+            btn.disabled = true;
+            btn.textContent = `${form.reqPts.toLocaleString()} pts で解放`;
         }
         container.appendChild(btn);
     });
@@ -1074,11 +735,7 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         selectedDifficulty = Number(btn.dataset.diff);
         document.querySelectorAll('.diff-btn').forEach(b => {
-            if (Number(b.dataset.diff) === selectedDifficulty) {
-                b.className = 'diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-900 bg-emerald-400 text-slate-950 font-black text-xs flex flex-col items-center shadow-sm';
-            } else {
-                b.className = 'diff-btn py-1.5 px-1 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-600 font-black text-xs flex flex-col items-center';
-            }
+            b.setAttribute('aria-pressed', Number(b.dataset.diff) === selectedDifficulty);
         });
         updateTitleMeta();
     });
@@ -1141,14 +798,7 @@ function setGuard(active) {
     }
     player.guardReleasePending = false;
     player.isGuarding = active;
-    const btn = document.getElementById('btn-guard');
-    if (active) {
-        btn.classList.add('pressed', 'bg-emerald-400');
-        btn.classList.remove('bg-amber-400');
-    } else {
-        btn.classList.remove('pressed', 'bg-emerald-400');
-        btn.classList.add('bg-amber-400');
-    }
+    btnGuard.classList.toggle('pressed', active);
 }
 
 function releaseGuard() {
@@ -1240,6 +890,9 @@ canvas.addEventListener('touchend', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.target.closest?.('button, summary') && ['Space','Enter'].includes(e.code)
+        && e.target.matches(':focus-visible') && gameState !== STATE.PLAYING) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
     }
@@ -1326,8 +979,8 @@ function startGame() {
 
     // 開始直後から部長がすぐ背後で猛追！
     bossChaser.x = Math.max(bossChaser.minX + 18, player.x - 125);
-    bossChaser.shoutTimer = 2.2;
-    bossChaser.shoutText = '待てぇぇ！18時だぞ残業しろ！';
+    bossChaser.shoutTimer = 6;
+    bossChaser.shoutText = 'もう帰るの？';
     bossChaser.stunTimer = 0;
     bossChaser.bonkAnim = 0;
     bossChaser.runPhase = 0;
@@ -1393,7 +1046,7 @@ document.getElementById('btn-pause-title').addEventListener('click', goToTitle);
 document.getElementById('btn-mute').addEventListener('click', () => {
     sfx.init();
     sfx.setMuted(!sfx.muted);
-    document.getElementById('btn-mute').textContent = sfx.muted ? '🔇' : '🔊';
+    document.getElementById('btn-mute').setAttribute('aria-pressed', sfx.muted);
 });
 
 // ==========================================
@@ -1458,13 +1111,12 @@ function addCombo(basePts, popupX, popupY, label, color, size = 15) {
     const wrap = document.getElementById('hud-combo-wrap');
     if (combo >= 2) {
         wrap.classList.remove('hidden');
-        wrap.classList.add('flex');
         const cEl = document.getElementById('hud-combo');
         cEl.textContent = `${combo} COMBO`;
         cEl.classList.remove('combo-pop');
         void cEl.offsetWidth;
         cEl.classList.add('combo-pop');
-        document.getElementById('hud-combo-mult').textContent = `スコア x${mult.toFixed(1)}`;
+        document.getElementById('hud-combo-mult').textContent = `×${mult.toFixed(1)}`;
     }
 }
 
@@ -1472,7 +1124,6 @@ function resetCombo() {
     combo = 0;
     const wrap = document.getElementById('hud-combo-wrap');
     wrap.classList.add('hidden');
-    wrap.classList.remove('flex');
 }
 
 function addFever(amount) {
@@ -1487,7 +1138,7 @@ function addFever(amount) {
         triggerFlash('#f472b6', 0.35);
         spawnShockwave(player.x, getGroundY() - player.y - 35, '#ec4899', 120);
         document.getElementById('fever-banner').classList.remove('hidden');
-        addPopup(player.x, getGroundY() - 110, '🌺 有給休暇届 受理！！', '#ec4899', 18);
+
     }
 }
 
@@ -1705,13 +1356,7 @@ function updateBossActions(dt, danger, groundY) {
 function update(dt) {
     gameTime += dt;
 
-    // タイトル画面のデモ走行（部長も背後からずっと追ってくる！）
-    if (gameState === STATE.TITLE) {
-        demoDistance = (demoDistance + 9.0 * dt) % LAP_DISTANCE;
-        player.runCycle += 11 * dt;
-        bossChaser.runPhase += 8.2 * dt;
-        return;
-    }
+    if (gameState === STATE.TITLE) return;
 
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 32);
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
@@ -1819,9 +1464,8 @@ function update(dt) {
         sfx.playGateBreak();
         triggerFlash('#10b981', 0.38);
         spawnConfetti(40);
-        const msg = LOOP_EXCUSES[Math.min(LOOP_EXCUSES.length - 1, currentDay - 2)];
-        showZoneCutIn(`DAY ${currentDay} 突入！ ${msg}`, false);
-        addPopup(player.x, getGroundY() - 105, `🚉 改札突破! +1500 & ❤️回復`, '#10b981', 17);
+        const arrival = currentDay === 2 ? '課長が合流' : currentDay === 3 ? '専務が合流' : '改札通過';
+        showZoneCutIn(`DAY ${currentDay}　${arrival}`, false);
         if (feverTimer <= 0) sfx.startBGM('normal');
     }
 
@@ -1831,9 +1475,9 @@ function update(dt) {
     if (newZone !== currentZone) {
         currentZone = newZone;
         if (currentZone === 1) {
-            showZoneCutIn(`🚪 DAY ${currentDay} 廊下・EVホール突入！`);
+            showZoneCutIn(`廊下へ`);
         } else if (currentZone === 2) {
-            showZoneCutIn(`🌇 駅前ラストスパート！改札まであと100m！`);
+            showZoneCutIn(`改札まで100m`);
             if (feverTimer <= 0) sfx.startBGM('rush');
         }
     }
@@ -1853,28 +1497,16 @@ function update(dt) {
     // 上司のセリフローテーション（近いほどヤバいセリフ！）
     bossChaser.shoutTimer -= dt;
     if (bossChaser.shoutTimer <= 0) {
-        bossChaser.shoutTimer = dangerRatio > 0.6 ? 1.5 : 2.6;
-        const nearShouts = [
-            'おい逃がさんぞぉぉぉ！！',
-            '肩掴んだぞ！！残業だ！！',
-            '定時退社は許さぁぁぁん！！',
-            '今夜の飲み会強制参加だ！！'
-        ];
-        const normalShouts = [
-            'ちょっと今いいかな！？',
-            '明日朝イチで資料よろしく！',
-            '今日飲み行こうよ！',
-            '定時？時計壊れてるぞ！',
-            'あと5分で終わる仕事あるんだ！',
-            'おい総務！そいつを止めろ！'
-        ];
+        bossChaser.shoutTimer = 6;
+        const nearShouts = ['まだいるよね？', 'あ、いたいた。', 'いいところに！'];
+        const normalShouts = ['今、いい？', 'これ今日中に。', 'もう帰るの？', 'あと一件だけ。'];
         const list = dangerRatio > 0.6 ? nearShouts : normalShouts;
         bossChaser.shoutText = list[(Math.random() * list.length) | 0];
     }
 
     // 部長に追いつかれたら残業確定！
     if (bossChaser.x >= player.x - 30 && feverTimer <= 0) {
-        failReason = '背後から鬼の形相で迫った部長に肩をガシッと掴まれ、デスクへ強制連行された！';
+        failReason = '部長に肩をたたかれた。';
         triggerGameOver();
         return;
     }
@@ -1941,12 +1573,12 @@ function update(dt) {
             if (it.kind === 'energy') {
                 boostTimer = 2.4;
                 addFever(20);
-                addCombo(200, it.x, iy - 14, '☕ カフェインブースト!', '#f59e0b', 15);
+                addCombo(200, it.x, iy - 14, '加速', '#f59e0b', 15);
                 sfx.playItem(false);
                 spawnBurst(it.x, iy, '#f59e0b', 12);
             } else if (it.kind === 'heal') {
                 hearts = Math.min(maxHearts, hearts + 1);
-                addCombo(150, it.x, iy - 14, '💚 定時スタンプ回復!', '#10b981', 16);
+                addCombo(150, it.x, iy - 14, '回復', '#10b981', 16);
                 sfx.playItem(true);
                 spawnBurst(it.x, iy, '#10b981', 14);
             }
@@ -1975,13 +1607,13 @@ function update(dt) {
                 bossChaser.stunTimer = 1.6;
                 bossChaser.bonkAnim = 0.6;
                 bossChaser.reactionTime = 0;
-                bossChaser.shoutText = 'ぐわぁっ！自分の書類が顔面に！';
-                bossChaser.shoutTimer = 2.2;
+                bossChaser.shoutText = '痛っ！';
+                bossChaser.shoutTimer = 6;
                 sfx.playBossBonk();
                 screenShake = 8;
                 spawnBurst(bossChaser.x + 10, groundY - 75, '#fbbf24', 16);
                 spawnShockwave(bossChaser.x + 10, groundY - 75, '#ef4444', 75);
-                addPopup(bossChaser.x + 20, groundY - 125, '💥 部長に顔面直撃!!', '#ef4444', 17);
+
             }
 
             if (ob.x < -160 || ob.x > W + 220 || ob.yOffset < -220) {
@@ -2006,7 +1638,7 @@ function update(dt) {
             ob.cleared = true;
             addFever(14);
             bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 10);
-            addCombo(100, player.x, pTop - 16, '✨ ナイス回避', '#38bdf8', 14);
+            addCombo(100, player.x, pTop - 16, '', '#38bdf8', 14);
         }
 
         const isOverlap = pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom;
@@ -2020,7 +1652,7 @@ function update(dt) {
                 hitstopTimer = 0.03;
                 spawnBurst(ob.x, (oTop + oBottom) / 2, '#ec4899', 12);
                 spawnShockwave(ob.x, (oTop + oBottom) / 2, '#ec4899', 64);
-                addCombo(250, ob.x, oTop - 10, '🌺 有給スマッシュ!', '#ec4899', 16);
+                addCombo(250, ob.x, oTop - 10, '', '#ec4899', 16);
             } else if (ob.deflectable && (player.isGuarding || ob.guardQueued)) {
                 const isPerfect = ob.guardQueued || (gameTime - player.guardStartTime) <= perfectWindow;
                 ob.smashed = true;
@@ -2037,7 +1669,7 @@ function update(dt) {
                     triggerFlash('#fbbf24', 0.25);
                     spawnBurst(ob.x, (oTop + oBottom) / 2, '#fbbf24', 18);
                     spawnShockwave(ob.x, (oTop + oBottom) / 2, '#fbbf24', 95);
-                    addCombo(500, ob.x, oTop - 18, '⚡ ジャスト撃ち返し!!', '#f59e0b', 19);
+                    addCombo(500, ob.x, oTop - 18, '反射', '#f59e0b', 19);
                 } else {
                     ob.vx = ob.fromBoss ? -560 : 560;
                     ob.vy = -340;
@@ -2048,7 +1680,7 @@ function update(dt) {
                     hitstopTimer = 0.025;
                     spawnBurst(ob.x, (oTop + oBottom) / 2, '#10b981', 12);
                     spawnShockwave(ob.x, (oTop + oBottom) / 2, '#10b981', 60);
-                    addCombo(300, ob.x, oTop - 14, '🎧 聞こえないフリ反射!', '#10b981', 16);
+                    addCombo(300, ob.x, oTop - 14, 'ガード', '#10b981', 16);
                 }
             } else if (player.invulnTimer <= 0) {
                 // 被弾：転んで上司が一気に距離を詰めてくる！
@@ -2059,13 +1691,13 @@ function update(dt) {
                 resetCombo();
                 player.invulnTimer = 1.45;
                 bossChaser.x += 36;
-                bossChaser.shoutText = 'よし転んだ！捕まえろぉ！！';
+                bossChaser.shoutText = '大丈夫？';
                 bossChaser.shoutTimer = 1.8;
                 sfx.playDamage();
                 screenShake = 13;
                 triggerFlash('#ef4444', 0.30);
                 spawnBurst(player.x, pBottom - 26, '#ef4444', 14);
-                addPopup(player.x, pTop - 18, '💥 つまずいた！上司が迫る！', '#ef4444', 16);
+                addPopup(player.x, pTop - 18, 'ミス', '#ef4444', 16);
 
                 if (hearts <= 0) {
                     failReason = OVERTIME_EXCUSES[(Math.random() * OVERTIME_EXCUSES.length) | 0];
@@ -2136,33 +1768,26 @@ function updateHUD() {
     const lapDist = distance % LAP_DISTANCE;
     const toGate = Math.max(0, Math.ceil(LAP_DISTANCE - lapDist));
 
-    document.getElementById('hud-dist').innerHTML = `${distInt.toLocaleString()} <span class="text-xs font-bold">m</span>`;
+    const distEl = document.getElementById('hud-dist');
+    if (distEl.dataset.meters !== String(distInt)) {
+        distEl.dataset.meters = distInt;
+        distEl.innerHTML = `${distInt.toLocaleString()} <span>m</span>`;
+    }
     document.getElementById('hud-progress').style.width = `${Math.min(100, (lapDist / LAP_DISTANCE) * 100)}%`;
     document.getElementById('hud-next-gate').textContent = `改札まで ${toGate}m`;
 
-    const zoneEl = document.getElementById('hud-zone');
-    if (lapDist < 100) {
-        zoneEl.textContent = `🏢 DAY ${currentDay} オフィス`;
-        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-indigo-600 truncate';
-    } else if (lapDist < 200) {
-        zoneEl.textContent = `🚪 DAY ${currentDay} 廊下・EV`;
-        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-sky-600 truncate';
-    } else {
-        zoneEl.textContent = `🌇 DAY ${currentDay} 駅前改札!`;
-        zoneEl.className = 'text-[11px] sm:text-xs font-extrabold text-amber-600 truncate';
-    }
-
-    document.getElementById('hud-diff-badge').textContent = cfg.name;
+    const zone = lapDist < 100 ? 'オフィス' : lapDist < 200 ? '廊下' : '駅前';
+    document.getElementById('hud-zone').textContent = `DAY ${currentDay}　${zone}`;
     const curPts = Math.round((distInt * 10 + bonusScore) * cfg.scoreMult);
     document.getElementById('hud-score').textContent = `${curPts.toLocaleString()} pts`;
 
     let heartStr = '';
-    for (let i = 0; i < maxHearts; i++) heartStr += i < hearts ? '❤️' : '🖤';
+    for (let i = 0; i < maxHearts; i++) heartStr += i < hearts ? '♥' : '♡';
     document.getElementById('hud-hearts').textContent = heartStr;
 
     const fPct = feverTimer > 0 ? Math.round((feverTimer / 6.2) * 100) : Math.round(feverGauge);
     document.getElementById('hud-fever-bar').style.width = `${fPct}%`;
-    document.getElementById('fever-pct').textContent = feverTimer > 0 ? '無双中!' : `${fPct}%`;
+    document.getElementById('fever-label').textContent = feverTimer > 0 ? '無敵' : '有給';
 
     document.getElementById('btn-guard').classList.toggle('rear-guard-prompt',
         feverTimer <= 0 && (bossChaser.throwWindup > 0 || !!activeBossPaper()));
@@ -2192,7 +1817,7 @@ function setBossReaction(mood) {
     if (bossReaction.dataset.mood === mood) return;
     bossReaction.dataset.mood = mood;
     bossReaction.hidden = !mood;
-    bossReactionText.textContent = mood === 'hit' ? '顔面に直撃！' : mood === 'near' ? '真後ろだ！' : '';
+    bossReactionText.textContent = mood === 'hit' ? '直撃！' : mood === 'near' ? 'すぐ後ろ！' : '';
 }
 
 function showResult() {
@@ -2209,12 +1834,8 @@ function showResult() {
     const extraPts = Math.round(bonusScore * cfg.scoreMult);
     const totalRunPts = distPts + extraPts;
 
-    document.getElementById('result-badge').textContent = gatesCleared > 0
-        ? `🏃 DAY ${currentDay} で力尽きた…`
-        : '😱 サービス残業確定！';
-    document.getElementById('result-title').textContent = gatesCleared >= 2
-        ? `${distInt.toLocaleString()}m 逃げ切った伝説！`
-        : 'デスクに引き戻された…';
+
+    document.querySelector('#result-screen details').open = false;
     document.getElementById('result-reason').textContent = failReason;
 
     const prevAccum = totalAccumulatedPts;
@@ -2241,19 +1862,15 @@ function showResult() {
     const newlyUnlocked = RUN_FORMS.filter(f => prevAccum < f.reqPts && totalAccumulatedPts >= f.reqPts);
     const unlockBanner = document.getElementById('unlock-banner');
     if (newlyUnlocked.length > 0) {
-        const names = newlyUnlocked.map(f => `${f.icon}${f.name}`).join('・');
-        unlockBanner.textContent = `🎉 新退勤フォーム「${names}」解放！`;
+        const names = newlyUnlocked.map(f => `${f.name}`).join('・');
+        unlockBanner.textContent = `「${names}」解放`;
         unlockBanner.classList.remove('hidden');
     } else {
         unlockBanner.classList.add('hidden');
     }
 
-    let rank = 'Cランク（残業予備軍）';
-    if (totalRunPts >= 20000) rank = 'GODランク（永久定時退社の神）';
-    else if (totalRunPts >= 12000) rank = 'SSSランク（定時退社の伝説）';
-    else if (totalRunPts >= 7500) rank = 'Sランク（鉄壁の定時帰宅マスター）';
-    else if (totalRunPts >= 4200) rank = 'Aランク（スマート退社社員）';
-    else if (totalRunPts >= 2000) rank = 'Bランク（一般社員）';
+    const rank = totalRunPts >= 20000 ? 'GOD' : totalRunPts >= 12000 ? 'SSS'
+        : totalRunPts >= 7500 ? 'S' : totalRunPts >= 4200 ? 'A' : totalRunPts >= 2000 ? 'B' : 'C';
 
     document.getElementById('stat-day').textContent = `DAY ${currentDay}`;
     document.getElementById('stat-combo').textContent = `${maxCombo}回`;
@@ -2265,8 +1882,8 @@ function showResult() {
     document.getElementById('res-dist-pts').textContent = `${distPts.toLocaleString()} pts`;
     document.getElementById('res-bonus-pts').textContent = `+${extraPts.toLocaleString()} pts`;
     document.getElementById('res-total-pts').textContent = `${totalRunPts.toLocaleString()} pts`;
-    document.getElementById('res-rank').textContent = `評価：${rank}`;
-    document.getElementById('res-total-accum').textContent = `累計: ${totalAccumulatedPts.toLocaleString()} pts`;
+    document.getElementById('res-rank').textContent = `ランク ${rank}`;
+    document.getElementById('res-total-accum').textContent = `累計 ${totalAccumulatedPts.toLocaleString()} pts`;
 }
 
 // ==========================================
@@ -2279,7 +1896,7 @@ function draw() {
     }
 
     const groundY = getGroundY();
-    const activeDist = gameState === STATE.TITLE ? demoDistance : distance;
+    const activeDist = distance;
     const lapDist = activeDist % LAP_DISTANCE;
     const worldScroll = activeDist * PIXELS_PER_METER;
 
@@ -2327,7 +1944,7 @@ function draw() {
     obstacles.forEach(ob => drawObstacle(ob, groundY));
 
     // 7. 背後から猛追する上司軍団（タイトル画面でもデモ追走！）
-    const chaserX = gameState === STATE.TITLE ? Math.max(30, player.x - 115) : bossChaser.x;
+    const chaserX = bossChaser.x;
     drawBossSquad(chaserX, groundY);
 
     // 8. 主人公
@@ -2385,7 +2002,7 @@ function draw() {
     popups.forEach(pop => {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, (pop.life / pop.maxLife) * 1.5));
-        ctx.font = `900 ${pop.size}px "M PLUS Rounded 1c"`;
+        ctx.font = `900 ${pop.size}px "Yu Gothic", Meiryo, sans-serif`;
         ctx.textAlign = 'center';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 4.5;
@@ -2458,7 +2075,7 @@ function drawObstacleCue(groundY) {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 12px "M PLUS Rounded 1c"';
+    ctx.font = '900 12px "Yu Gothic", Meiryo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(cue.text, 0, 2);
     ctx.fillStyle = 'rgba(255,255,255,.30)';
@@ -2488,10 +2105,10 @@ function drawBossThrowCue(groundY) {
     ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
-    ctx.font = '900 12px "M PLUS Rounded 1c"';
-    ctx.fillText('◀ 後ろから書類！', 0, -5);
-    ctx.font = '900 10px "M PLUS Rounded 1c"';
-    ctx.fillText(queued ? '反射予約済み' : 'ガードを1回押せば反射', 0, 9);
+    ctx.font = '900 12px "Yu Gothic", Meiryo, sans-serif';
+    ctx.fillText('背後から書類', 0, -5);
+    ctx.font = '900 10px "Yu Gothic", Meiryo, sans-serif';
+    ctx.fillText(queued ? 'ガード準備完了' : '→ ガードを1回', 0, 9);
     ctx.fillStyle = 'rgba(255,255,255,.26)';
     ctx.fillRect(-58, 15, 116, 3);
     ctx.fillStyle = queued ? '#fef08a' : '#fbcfe8';
@@ -2729,10 +2346,10 @@ function drawStationGate(gx, groundY, isOpen) {
         ctx.translate(gx - 1, groundY - 180);
         ctx.rotate(0.105);
         ctx.textAlign = 'center';
-        ctx.font = '900 13px "M PLUS Rounded 1c"';
+        ctx.font = '900 13px "Yu Gothic", Meiryo, sans-serif';
         ctx.fillStyle = '#f0fdf4';
         ctx.fillText('定時退社駅', 0, 1);
-        ctx.font = '900 8px "M PLUS Rounded 1c"';
+        ctx.font = '900 8px "Yu Gothic", Meiryo, sans-serif';
         ctx.fillStyle = '#bbf7d0';
         ctx.fillText(`DAY ${currentDay}  改札`, 0, 11);
         ctx.restore();
@@ -2760,14 +2377,14 @@ function drawStationGate(gx, groundY, isOpen) {
     ctx.fillRect(gx + 14, groundY - 205, 167, 44);
     ctx.strokeRect(gx + 14, groundY - 205, 167, 44);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 18px "M PLUS Rounded 1c"';
+    ctx.font = '900 18px "Yu Gothic", Meiryo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('🚉 定時退社駅', gx + 98, groundY - 177);
 
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(gx + 34, groundY - 148, 128, 24);
     ctx.fillStyle = '#4ade80';
-    ctx.font = '900 12px "M PLUS Rounded 1c"';
+    ctx.font = '900 12px "Yu Gothic", Meiryo, sans-serif';
     ctx.fillText(`DAY ${currentDay} 改札`, gx + 98, groundY - 132);
 
     ctx.fillStyle = '#cbd5e1';
@@ -2811,7 +2428,7 @@ function drawItem(it, groundY, idx) {
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '900 17px "M PLUS Rounded 1c"';
+    ctx.font = '900 17px "Yu Gothic", Meiryo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(it.kind === 'energy' ? '☕' : '💚', 0, 6);
     ctx.restore();
@@ -2846,7 +2463,7 @@ function drawOvertimeSign(ob, groundY, centerY) {
         ctx.stroke();
     }
     ctx.fillStyle = '#2a1a0d';
-    ctx.font = '900 13px "M PLUS Rounded 1c"';
+    ctx.font = '900 13px "Yu Gothic", Meiryo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('残業命令', 5, top + 24);
 }
@@ -2914,7 +2531,7 @@ function drawObstacle(ob, groundY) {
         ctx.fillRect(-16, -2, 32, 10);
         ctx.strokeRect(-16, -2, 32, 10);
         ctx.fillStyle = '#dc2626';
-        ctx.font = '900 9px "M PLUS Rounded 1c"';
+        ctx.font = '900 9px "Yu Gothic", Meiryo, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('紙詰まり!', 0, 19);
     } else if (ob.kind === 'gossip') {
@@ -2941,9 +2558,9 @@ function drawObstacle(ob, groundY) {
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#b91c1c';
-        ctx.font = '900 11px "M PLUS Rounded 1c"';
+        ctx.font = '900 11px "Yu Gothic", Meiryo, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🍺今日飲むよね?', 0, 4);
+        ctx.fillText('一杯どう？', 0, 4);
     } else if (ob.kind === 'boomerang') {
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#f59e0b';
@@ -2954,7 +2571,7 @@ function drawObstacle(ob, groundY) {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(-13, -9, 26, 18);
         ctx.fillStyle = '#dc2626';
-        ctx.font = '900 10px "M PLUS Rounded 1c"';
+        ctx.font = '900 10px "Yu Gothic", Meiryo, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('至急!', 0, 4);
     } else if (ob.kind === 'phone') {
@@ -2970,7 +2587,7 @@ function drawObstacle(ob, groundY) {
         ctx.fillStyle = '#fee2e2';
         ctx.fillRect(-11, -15, 22, 28);
         ctx.fillStyle = '#dc2626';
-        ctx.font = '900 13px "M PLUS Rounded 1c"';
+        ctx.font = '900 13px "Yu Gothic", Meiryo, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('📞', 0, 4);
     }
@@ -2987,7 +2604,7 @@ function drawGossipCaption(y) {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#0f172a';
-    ctx.font = '900 10px "M PLUS Rounded 1c"';
+    ctx.font = '900 10px "Yu Gothic", Meiryo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('立ち話', 0, y + 13);
 }
@@ -3023,8 +2640,12 @@ function drawCharacterFrame(sheet, frame, size) {
     const sy = Math.floor(frame / CHARACTER_COLUMNS) * CHARACTER_CELL;
     // Blender側のアトラスで指定した足元アンカー（下から0.265m）。
     const anchorY = 0.5 + 0.96 / 2.45;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,245,209,.85)';
+    ctx.shadowBlur = Math.min(6, 2.2 * canvas.width / W);
     ctx.drawImage(sheet, sx, sy, CHARACTER_CELL, CHARACTER_CELL,
         -size / 2, -size * anchorY, size, size);
+    ctx.restore();
 }
 
 function drawBossSquad(leadX, groundY) {
@@ -3098,9 +2719,10 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
             drawProp(officePropsSheet, OFFICE_PROPS.boomerang, -21, -25);
             ctx.restore();
         }
-        if (isLeader) {
-            ctx.font = '900 15px "M PLUS Rounded 1c"';
-            ctx.fillText(stunned ? '💫' : '💢', 13, sliding ? -46 : -99);
+        if (isLeader && stunned) {
+            ctx.fillStyle = '#ffcc47';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.fillText('★', 10, -102);
         }
     } else {
         // 必死に走る脚
@@ -3189,21 +2811,22 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
         ctx.fill();
 
         // 怒りマーク / スタン星
-        ctx.font = '900 15px "M PLUS Rounded 1c"';
+        ctx.font = '900 15px "Yu Gothic", Meiryo, sans-serif';
         ctx.fillText(stunned ? '💫' : '💢', 8, -98 - bounce);
 
         ctx.restore();
     }
 
     ctx.restore();
-    // 役職タグ
-    ctx.fillStyle = '#0f172a';
-    const roleY = hasSprite ? 4 : -42 - bounce;
-    ctx.fillRect(-16, roleY, 32, 13);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '900 9px "M PLUS Rounded 1c"';
-    ctx.textAlign = 'center';
-    ctx.fillText(roleLabel, 0, roleY + 10);
+    if (currentDay > 1) {
+        ctx.fillStyle = '#162034';
+        const roleY = hasSprite ? 4 : -42 - bounce;
+        ctx.fillRect(-16, roleY, 32, 13);
+        ctx.fillStyle = '#fff6df';
+        ctx.font = '700 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(roleLabel, 0, roleY + 10);
+    }
 
     // 顔の演出中やジャンプ中のぼくくんと重なるときは、走路からフキダシを外す。
     const speechOverlap = player.y > 0
@@ -3211,20 +2834,17 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
         && player.y + 90 > (114 + bounce) * scale
         && player.y < (142 + bounce) * scale;
     const throwing = showAction && (bossChaser.throwWindup > 0 || activeBossPaper());
-    if (isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
-        const shakeX = danger > 0.5 ? (Math.random() - 0.5) * 4 : 0;
-        const shakeY = danger > 0.5 ? (Math.random() - 0.5) * 4 : 0;
+    if (bossChaser.shoutTimer > 4.4 && isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
         ctx.save();
-        ctx.translate(shakeX, shakeY);
         ctx.fillStyle = danger > 0.6 ? '#fef2f2' : '#ffffff';
         ctx.strokeStyle = danger > 0.6 ? '#dc2626' : '#0f172a';
         ctx.lineWidth = danger > 0.6 ? 3 : 2;
         ctx.beginPath();
-        ctx.roundRect(-18, -142 - bounce, 178, 28, 9);
+        ctx.roundRect(-18, -142 - bounce, 110, 28, 9);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#dc2626';
-        ctx.font = '900 11px "M PLUS Rounded 1c"';
+        ctx.font = '900 11px "Yu Gothic", Meiryo, sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(bossChaser.shoutText, -10, -124 - bounce);
         ctx.restore();
@@ -3397,7 +3017,7 @@ function drawPlayer(px, py, groundY) {
         ctx.stroke();
         ctx.fill();
 
-        ctx.font = '900 16px "M PLUS Rounded 1c"';
+        ctx.font = '900 16px "Yu Gothic", Meiryo, sans-serif';
         ctx.fillStyle = isJustWindow ? '#d97706' : '#059669';
         ctx.fillText('♪', 24, headY - 16);
     }
@@ -3422,8 +3042,10 @@ function gameLoop(timestamp) {
     const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
     lastTimestamp = timestamp;
 
-    update(dt);
-    draw();
+    if (gameState !== STATE.TITLE) {
+        update(dt);
+        draw();
+    }
 
     requestAnimationFrame(gameLoop);
 }
