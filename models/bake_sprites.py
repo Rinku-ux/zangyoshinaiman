@@ -209,7 +209,7 @@ def bake_boss_portraits(source, rig, meshes, tracks):
     bpy.context.window.scene = source
 
 
-def bake(name):
+def bake(name, rear=False):
     source = bpy.context.scene
     names = ('employee',) if name == 'employee' else ('boss', 'manager', 'director')
     characters = [load(character) for character in names]
@@ -247,10 +247,13 @@ def bake(name):
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
-    scene.render.filepath = str(DIRECTORY / f'{name}_sprites.png')
+    suffix = 'rear' if rear else 'sprites'
+    if rear:
+        scene.view_settings.exposure = .65
+    scene.render.filepath = str(DIRECTORY / f'{name}_{suffix}.png')
     bpy.ops.render.render(write_still=True)
     bpy.context.window.scene = source
-    if name == 'boss':
+    if name == 'boss' and not rear:
         bake_boss_portraits(source, *characters[0])
     for rig, meshes, _ in characters:
         for obj in [rig, *meshes]:

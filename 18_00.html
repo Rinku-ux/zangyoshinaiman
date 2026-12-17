@@ -27,13 +27,15 @@
         <div id="boss-reaction" role="status" hidden><div class="boss-face"></div><span id="boss-reaction-text"></span></div>
     </div>
     <div id="hud-combo-wrap" class="hidden"><strong id="hud-combo"></strong> <span id="hud-combo-mult"></span></div>
-    <div id="fever-banner" class="hidden">有給休暇中</div>
+    <div id="fever-banner" class="hidden">有給届、印刷中</div>
     <div id="zone-cutin" class="hidden"></div>
 </div>
 <div id="controls" class="hidden">
+    <button id="btn-left" class="lane-key" aria-label="左へ"><kbd>←</kbd></button>
     <button id="btn-jump"><kbd>↑</kbd>ジャンプ</button>
     <button id="btn-slide"><kbd>↓</kbd>スライド</button>
     <button id="btn-guard"><kbd>→</kbd>ガード</button>
+    <button id="btn-right" class="lane-key" aria-label="右へ"><kbd>→</kbd></button>
 </div>
 <div id="pause-screen" class="overlay hidden">
     <section><h2>休憩中</h2>
@@ -53,6 +55,10 @@
     <div class="menu">
         <h1><small>18:00</small>絶対に<em>残業</em><br>させないマン</h1>
         <div class="choices">
+            <div id="view-selector" role="group" aria-label="視点">
+                <button data-view="side">横スクロール</button>
+                <button data-view="rear">背後カメラ</button>
+            </div>
             <div class="line">難易度<span id="title-best-record"></span></div>
             <div id="difficulty-selector">
                 <button data-diff="0" class="diff-btn" aria-pressed="false">新入社員</button>
@@ -74,8 +80,10 @@
 <dialog id="guide">
     <h2>遊び方</h2>
     <p>部長を振り切って改札へ。<br>300mごとにライフが回復します。</p>
-    <p>↑　ジャンプは空中でもう一度<br>↓　長押しでスライド<br>→　ガードで書類を打ち返す</p>
-    <p>背後からの書類は、予告が出たら<br>ガードを一度押せばOK。</p>
+    <p id="lane-guide" hidden>左右スワイプでレーン移動。上下でジャンプとスライド、タップでガード。<br>キーボードは矢印キーとShift。</p>
+    <p id="side-guide">↑　ジャンプは空中でもう一度<br>↓　長押しでスライド<br>→　ガードで書類を打ち返す</p>
+    <p>3コンボごとに加速。加速中は近くのアイテムを引き寄せます。</p>
+    <p id="rear-guide" hidden>背後からの書類は予告中にガードを一度。</p>
     <form method="dialog"><button class="primary">戻る</button></form>
 </dialog>
 <div id="result-screen" class="overlay hidden">
@@ -369,6 +377,28 @@ class SoundEngine {
         });
     }
 
+    playCombo(count) {
+        if (this.muted || !this.ctx) return;
+        const notes = [392, 494, 587, 740, 880, 988, 1175, 1480, 1760];
+        const pitch = notes[Math.min(count - 1, notes.length - 1)];
+        const accent = count % 3 === 0;
+        const now = this.ctx.currentTime;
+        for (const ratio of accent ? [1, 1.5, 2] : [1]) {
+            const start = now + (ratio - 1) * .12;
+            const tone = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            tone.type = 'sine';
+            tone.frequency.value = pitch * ratio;
+            gain.gain.setValueAtTime(0, start);
+            gain.gain.linearRampToValueAtTime(accent ? .095 : .065, start + .008);
+            gain.gain.exponentialRampToValueAtTime(.0001, start + .23);
+            tone.connect(gain);
+            gain.connect(this.ctx.destination);
+            tone.start(start);
+            tone.stop(start + .24);
+        }
+    }
+
     playItem(isHeal = false) {
         if (this.muted || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -417,6 +447,25 @@ class SoundEngine {
         gain.connect(this.ctx.destination);
         osc.start(now);
         osc.stop(now + 0.27);
+    }
+
+    playMotor(spinning = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = spinning ? [900, 355, 680, 230, 405, 105] : [95, 370, 190, 610];
+        const motor = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        motor.type = spinning ? 'sine' : 'triangle';
+        notes.forEach((pitch, i) => {
+            motor.frequency.exponentialRampToValueAtTime(pitch, now + .09 * i);
+        });
+        gain.gain.setValueAtTime(.001, now);
+        gain.gain.linearRampToValueAtTime(.12, now + .04);
+        gain.gain.exponentialRampToValueAtTime(.001, now + notes.length * .1);
+        motor.connect(gain);
+        gain.connect(this.ctx.destination);
+        motor.start(now);
+        motor.stop(now + notes.length * .1);
     }
 
     playFever() {
@@ -562,13 +611,21 @@ const OVERTIME_EXCUSES = [
     '「ちょっといい？」から、もう2時間。',
     '最後の一枚が、印刷待ちです。',
     '「あと一か所」が、全ページでした。',
-    '会議の議題は、残業の削減。'
+    '会議の議題は、残業の削減。',
+    '部長のイス、交通費で落ちたらしい。',
+    '退勤ボタンを押したら、出勤になった。',
+    '有給届を印刷したら、部長にも一部届いた。'
 ];
 
 // ==========================================
 // 3. セーブデータ＆状態変数
 // ==========================================
 let selectedDifficulty = 1;
+let rearView = localStorage.getItem('no_overtime_view') === 'rear';
+
+function recordKey() {
+    return rearView ? 'rear-' + selectedDifficulty : selectedDifficulty;
+}
 let selectedForm = 'normal';
 let totalAccumulatedPts = Number(localStorage.getItem('no_overtime_total_pts') || 0);
 let bestRecords = JSON.parse(localStorage.getItem('no_overtime_endless_records') || '{}');
@@ -629,6 +686,9 @@ const bossChaser = {
     runPhase: 0,
     dodge: '',
     dodgeAge: 0,
+    chairTime: 0,
+    chairCount: 0,
+    nextChair: 42,
     throwCooldown: 13,
     throwWindup: 0,
     throwGuardQueued: false,
@@ -689,9 +749,25 @@ resizeCanvas();
 // ==========================================
 // 4. タイトル画面のUI構築
 // ==========================================
+for (const button of document.querySelectorAll('[data-view]')) {
+    button.addEventListener('click', () => {
+        rearView = button.dataset.view === 'rear';
+        localStorage.setItem('no_overtime_view', button.dataset.view);
+        updateTitleMeta();
+    });
+}
+
 function updateTitleMeta() {
+    document.body.classList.toggle('rear', rearView);
+    document.getElementById('lane-guide').hidden = !rearView;
+    document.getElementById('side-guide').hidden = rearView;
+    document.querySelector('#btn-guard kbd').textContent = rearView ? 'Shift' : '→';
+    for (const button of document.querySelectorAll('[data-view]')) {
+        button.setAttribute('aria-pressed', (button.dataset.view === 'rear') === rearView);
+    }
+    document.getElementById('rear-guide').hidden = !DIFFICULTIES[selectedDifficulty].bossThrowsPaper;
     document.getElementById('title-accum-pts').textContent = `累計 ${totalAccumulatedPts.toLocaleString()} pts`;
-    const rec = bestRecords[selectedDifficulty];
+    const rec = bestRecords[recordKey()];
     const bestEl = document.getElementById('title-best-record');
     if (rec) {
         bestEl.textContent = `自己ベスト ${rec.bestDist.toLocaleString()} m`;
@@ -813,6 +889,7 @@ function releaseGuard() {
 function togglePause() {
     if (gameState === STATE.PLAYING) {
         gameState = STATE.PAUSED;
+        laneRun.touch = null;
         setGuard(false);
         slideHeld = false;
         stopSlide();
@@ -860,6 +937,10 @@ canvas.addEventListener('touchstart', (e) => {
     if (gameState !== STATE.PLAYING) return;
     e.preventDefault();
     const t = e.touches[0];
+    if (rearView) {
+        laneRun.startSwipe(t);
+        return;
+    }
     touchStartY = t.clientY;
     if (t.clientX > canvas.clientWidth * 0.55) {
         canvasHoldingGuard = true;
@@ -871,6 +952,10 @@ canvas.addEventListener('touchmove', (e) => {
     if (gameState !== STATE.PLAYING) return;
     e.preventDefault();
     const t = e.touches[0];
+    if (rearView) {
+        laneRun.moveSwipe(t);
+        return;
+    }
     const dy = t.clientY - touchStartY;
     if (dy < -26) {
         if (canvasHoldingGuard) { canvasHoldingGuard = false; setGuard(false); }
@@ -883,7 +968,16 @@ canvas.addEventListener('touchmove', (e) => {
     }
 }, { passive: false });
 
-canvas.addEventListener('touchend', () => {
+canvas.addEventListener('touchcancel', () => {
+    laneRun.touch = null;
+    if (canvasHoldingGuard) releaseGuard();
+    canvasHoldingGuard = false;
+});
+canvas.addEventListener('touchend', (e) => {
+    if (rearView) {
+        laneRun.endSwipe(e.changedTouches[0]);
+        return;
+    }
     if (canvasHoldingGuard) {
         canvasHoldingGuard = false;
         releaseGuard();
@@ -911,6 +1005,11 @@ window.addEventListener('keydown', (e) => {
     }
     if (gameState !== STATE.PLAYING) return;
 
+    if (rearView && ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) laneRun.change(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+        return;
+    }
     if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') {
         if (!e.repeat) triggerJump();
     }
@@ -924,6 +1023,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+    if (rearView && (e.code === 'ArrowRight' || e.code === 'KeyD')) return;
     if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         slideHeld = false;
     }
@@ -987,6 +1087,9 @@ function startGame() {
     bossChaser.runPhase = 0;
     bossChaser.dodge = '';
     bossChaser.dodgeAge = 0;
+    bossChaser.chairTime = 0;
+    bossChaser.chairCount = 0;
+    bossChaser.nextChair = 42;
     bossChaser.throwCooldown = 13;
     bossChaser.throwWindup = 0;
     bossChaser.throwGuardQueued = false;
@@ -1005,7 +1108,9 @@ function startGame() {
         { type: 'mid', delay: 2.65 },
         { type: 'proj', delay: 2.65 }
     ];
-    spawnTimer = 2.4;
+    spawnTimer = rearView ? .75 : 2.4;
+    laneRun.reset();
+    canvasHoldingGuard = false;
 
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('result-screen').classList.add('hidden');
@@ -1104,14 +1209,27 @@ function getComboMultiplier() {
 function addCombo(basePts, popupX, popupY, label, color, size = 15) {
     combo++;
     if (combo > maxCombo) maxCombo = combo;
+    const streak = combo % 3 === 0;
+    if (streak || !label) sfx.playCombo(combo);
+    if (streak) {
+        addFever(8);
+        boostTimer = Math.max(boostTimer, 1.25);
+        spawnShockwave(player.x, getGroundY() - player.y - 36, '#ffda55', 82);
+    }
     const mult = getComboMultiplier();
     const gained = Math.round(basePts * mult);
     bonusScore += gained;
-    addPopup(popupX, popupY, `${label} +${gained}`, color, size);
+    const caption = label ? `${label} +${gained}` : `+${gained}`;
+    const last = popups.at(-1);
+    if (last && Math.abs(last.x - popupX) < 80 && Math.abs(last.y - popupY) < 24) {
+        popupY = last.y - 25;
+    }
+    addPopup(popupX, Math.max(30, popupY), caption, streak ? '#ffda55' : color, size);
 
     const wrap = document.getElementById('hud-combo-wrap');
     if (combo >= 2) {
         wrap.classList.remove('hidden');
+        wrap.classList.toggle('streak', streak);
         const cEl = document.getElementById('hud-combo');
         cEl.textContent = `${combo} COMBO`;
         cEl.classList.remove('combo-pop');
@@ -1157,13 +1275,14 @@ function showZoneCutIn(text, playSound = true) {
 // 8. パターンベース障害物＆アイテム生成＋予告
 // ==========================================
 function getDaySpeedMult() {
-    // 周回（DAY）が進むごとにじわじわスピードアップ（最大+48%）
-    return Math.min(1.48, 1.0 + (currentDay - 1) * 0.08 + ((distance % LAP_DISTANCE) / LAP_DISTANCE) * 0.08);
+    // 距離に対して連続的に加速し、周回を重ねるほど上昇幅を小さくする。
+    return .86 + .66 * (1 - Math.exp(-distance / 470));
 }
 
 function obstacleSpawnX(overhang, speed, width) {
     const contactX = player.x + 14 + width / 2 - 6;
     const lead = DIFFICULTIES[selectedDifficulty].cueLead;
+    if (rearView) return contactX + speed * (lead + .92);
     return Math.max(W + overhang, contactX + speed * lead);
 }
 
@@ -1172,6 +1291,8 @@ function spawnSingleObstacle(type) {
     const speedPx = cfg.baseSpeed * getDaySpeedMult() * PIXELS_PER_METER;
     const lapDist = distance % LAP_DISTANCE;
 
+    const firstItem = items.length;
+    const dropHeal = hearts < maxHearts && Math.random() < .18;
     if (type === 'ground') {
         const isGossip = (lapDist >= 90 || currentDay >= 2) && Math.random() < 0.5;
         const width = isGossip ? 60 : 48;
@@ -1191,11 +1312,13 @@ function spawnSingleObstacle(type) {
             rot: 0
         });
 
-        if (Math.random() < 0.42) {
+        const hasCoffee = distance < 60 || Math.random() < .5;
+        if (hasCoffee) {
+            obstacles.at(-1).hasCoffee = true;
             items.push({
                 kind: 'energy',
                 x,
-                yOffset: 122,
+                yOffset: 148,
                 vx: -speedPx,
                 collected: false
             });
@@ -1236,15 +1359,18 @@ function spawnSingleObstacle(type) {
         });
     }
 
-    if (hearts < maxHearts && Math.random() < 0.14) {
+    if (dropHeal) {
+        // 同じ速度で障害物の後ろを走らせ、回避後の着地点に置く。
+        const hazard = obstacles.at(-1);
         items.push({
             kind: 'heal',
-            x: W + 240,
-            yOffset: 95 + Math.random() * 45,
-            vx: -speedPx,
+            x: hazard.x - hazard.vx * .46,
+            yOffset: 40,
+            vx: hazard.vx,
             collected: false
         });
     }
+    if (rearView) laneRun.place(obstacles.at(-1), items.slice(firstItem));
 }
 
 function enqueueNextPattern() {
@@ -1273,6 +1399,16 @@ function activeBossPaper() {
 function updateBossActions(dt, danger, groundY) {
     const boss = bossChaser;
     boss.runPhase += dt * (8.2 + danger * 2.0);
+    if (boss.chairTime > 0) {
+        boss.chairTime = Math.max(0, boss.chairTime - dt);
+    } else if (distance >= boss.nextChair && feverTimer <= 0 && boss.stunTimer <= 0
+            && !boss.throwWindup && !activeBossPaper() && !boss.dodge) {
+        boss.chairTime = 8;
+        boss.chairCount++;
+        boss.nextChair = distance + 182;
+        sfx.playMotor();
+        spawnDust(boss.x, groundY, '#fff1d2', 10);
+    }
     boss.throwRelease = Math.max(0, boss.throwRelease - dt);
     boss.throwCooldown = Math.max(0, boss.throwCooldown - dt);
 
@@ -1306,6 +1442,7 @@ function updateBossActions(dt, danger, groundY) {
             const x = boss.x + 24;
             const impactX = player.x - 14 - (width / 2 - 6);
             obstacles.push({
+                lanes: [laneRun.target],
                 kind: 'boomerang', fromBoss: true, guardQueued: boss.throwGuardQueued,
                 x, yOffset: 36, w: width, h: 34,
                 vx: (impactX - x) / BOSS_THROW_FLIGHT, vy: 0, rot: -0.12, deflectable: true,
@@ -1382,6 +1519,7 @@ function update(dt) {
     const cfg = DIFFICULTIES[selectedDifficulty];
     const groundY = getGroundY();
     playTime += dt;
+    if (rearView) laneRun.update(dt);
 
     player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
     player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
@@ -1392,12 +1530,19 @@ function update(dt) {
 
     // 1. フィーバータイマー
     if (feverTimer > 0) {
+        bossChaser.stunTimer = Math.max(0, bossChaser.stunTimer - dt);
         feverTimer -= dt;
         if (Math.random() < 0.45) {
             spawnDust(player.x - 10, groundY - player.y - 24, '#f472b6', 1);
         }
         if (feverTimer <= 0) {
             feverTimer = 0;
+            // 予告を見る時間が足りない障害物だけ、フィーバーの最後の一撃で弾く。
+            for (const ob of obstacles) {
+                if (ob.smashed || ob.cleared || ob.vx >= 0) continue;
+                const contactX = player.x + 14 + ob.w / 2 - 6;
+                if (ob.x - contactX < -ob.vx * cfg.cueLead) ob.feverProtected = true;
+            }
             document.getElementById('fever-banner').classList.add('hidden');
             sfx.startBGM((distance % LAP_DISTANCE) >= 200 ? 'rush' : 'normal');
         }
@@ -1453,7 +1598,7 @@ function update(dt) {
     const prevLap = Math.floor(distance / LAP_DISTANCE);
     distance += currentSpeedM * dt;
     const newLap = Math.floor(distance / LAP_DISTANCE);
-    player.runCycle += currentSpeedM * dt * 1.15;
+    player.runCycle += Math.min(17, currentSpeedM * 1.15) * dt;
 
     // 3. 300m 改札突破 → エンドレス周回（DAY UP！）
     if (newLap > prevLap) {
@@ -1484,13 +1629,18 @@ function update(dt) {
         }
     }
 
-    // 残像
-    if ((feverTimer > 0 || boostTimer > 0 || selectedForm === 'roll') && Math.random() < 0.45) {
+    // フレームレートに依存せず、直前のポーズを短く残す。
+    const trailing = feverTimer <= 0 && (boostTimer > 0 || selectedForm === 'roll');
+    const previous = afterimages.at(-1);
+    if (trailing && (!previous || playTime - previous.time >= .045)) {
         afterimages.push({
             x: player.x,
-            y: groundY - player.y,
-            isSliding: player.isSliding,
-            color: feverTimer > 0 ? '#ec4899' : boostTimer > 0 ? '#f59e0b' : '#38bdf8',
+            height: player.y,
+            time: playTime,
+            lane: laneRun.position,
+            frame: playerFrame(),
+            sliding: player.isSliding,
+            angle: gameTime * 16,
             life: 0.2,
             maxLife: 0.2
         });
@@ -1568,19 +1718,31 @@ function update(dt) {
     for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
         it.x += it.vx * dt;
-        const iy = groundY - it.yOffset + Math.sin(gameTime * 6 + i) * 6;
-
-        if (!it.collected && Math.abs(it.x - player.x) < 34 && Math.abs(iy - (pTop + pHeight / 2)) < 40) {
+        if (rearView && !it.pulled && it.lane !== laneRun.target && feverTimer <= 0 && boostTimer <= 0) {
+            if (it.x < player.x - 60) items.splice(i, 1);
+            continue;
+        }
+        const targetHeight = player.y + pHeight / 2;
+        const dx = it.x - player.x;
+        const dy = it.yOffset - targetHeight;
+        const radius = feverTimer > 0 ? 260 : boostTimer > 0 ? 122 : 82;
+        if (dx >= -30 && dx < radius && Math.abs(dy) < radius) it.pulled = true;
+        if (it.pulled) {
+            it.yOffset -= dy * Math.min(1, dt * 20);
+            it.x = Math.max(player.x, it.x);
+        }
+        const iy = pickupY(it, groundY);
+        if (Math.abs(it.x - player.x) < 38 && Math.abs(iy - (pTop + pHeight / 2)) < 46) {
             it.collected = true;
             if (it.kind === 'energy') {
                 boostTimer = 2.4;
                 addFever(20);
-                addCombo(200, it.x, iy - 14, '加速', '#f59e0b', 15);
+                addCombo(200, it.x, pTop - 24, '加速', '#ffd34a', 15);
                 sfx.playItem(false);
                 spawnBurst(it.x, iy, '#f59e0b', 12);
             } else if (it.kind === 'heal') {
                 hearts = Math.min(maxHearts, hearts + 1);
-                addCombo(150, it.x, iy - 14, '回復', '#10b981', 16);
+                addCombo(150, it.x, pTop - 24, '回復', '#66ffc1', 16);
                 sfx.playItem(true);
                 spawnBurst(it.x, iy, '#10b981', 14);
             }
@@ -1612,6 +1774,10 @@ function update(dt) {
                 bossChaser.shoutText = '痛っ！';
                 bossChaser.shoutTimer = 6;
                 sfx.playBossBonk();
+                if (bossChaser.chairTime > 0) {
+                    bossChaser.chairTime = Math.max(1.6, bossChaser.chairTime);
+                    sfx.playMotor(true);
+                }
                 screenShake = 8;
                 spawnBurst(bossChaser.x + 10, groundY - 75, '#fbbf24', 16);
                 spawnShockwave(bossChaser.x + 10, groundY - 75, '#ef4444', 75);
@@ -1626,7 +1792,7 @@ function update(dt) {
 
         ob.x += ob.vx * dt;
         if (ob.kind === 'boomerang' || ob.kind === 'phone') {
-            ob.rot -= (ob.fromBoss ? 5 : 13) * dt;
+            ob.rot = Math.sin(gameTime * 9) * .23;
         }
 
         const oLeft = ob.x - ob.w / 2 + 6;
@@ -1634,18 +1800,24 @@ function update(dt) {
         const oBottom = groundY - ob.yOffset;
         const oTop = oBottom - ob.h + 6;
 
-        // 通過回避ボーナス＆上司を少し引き離す！
+        const crossing = pRight > oLeft && pLeft < oRight;
+        const inLane = !rearView || ob.lanes.includes(laneRun.target);
+        const isOverlap = crossing && inLane && pBottom > oTop && pTop < oBottom;
+
+        // 背後視点では、手前の端をかわせば直後のレーン移動も安全。
         const passedPlayer = ob.fromBoss ? oLeft > pRight : oRight < pLeft;
-        if (!ob.cleared && passedPlayer) {
+        if (!ob.cleared && (passedPlayer || (rearView && crossing && !isOverlap))) {
             ob.cleared = true;
             addFever(14);
             bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 10);
-            addCombo(100, player.x, pTop - 16, '', '#38bdf8', 14);
+            addCombo(100, player.x, pTop - 24, '', '#fff6df', 14);
         }
 
-        const isOverlap = pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom;
-        if (isOverlap) {
-            if (feverTimer > 0) {
+        if (isOverlap && !ob.cleared) {
+            if (rearView && (player.invulnTimer <= 0 || feverTimer > 0 || player.isGuarding)) {
+                ob.lanes = [laneRun.target];
+            }
+            if (feverTimer > 0 || ob.feverProtected) {
                 ob.smashed = true;
                 ob.vx = ob.fromBoss ? -540 : 540;
                 ob.vy = -440;
@@ -1730,7 +1902,7 @@ function update(dt) {
     }
     for (let i = afterimages.length - 1; i >= 0; i--) {
         afterimages[i].life -= dt;
-        afterimages[i].x -= currentSpeedM * PIXELS_PER_METER * 0.25 * dt;
+        afterimages[i].x -= currentSpeedM * PIXELS_PER_METER * 0.57 * dt;
         if (afterimages[i].life <= 0) afterimages.splice(i, 1);
     }
     for (let i = popups.length - 1; i >= 0; i--) {
@@ -1791,8 +1963,10 @@ function updateHUD() {
     document.getElementById('hud-fever-bar').style.width = `${fPct}%`;
     document.getElementById('fever-label').textContent = feverTimer > 0 ? '無敵' : '有給';
 
+    const incoming = activeBossPaper();
+    const targeted = incoming && (!rearView || incoming.lanes.includes(laneRun.target));
     document.getElementById('btn-guard').classList.toggle('rear-guard-prompt',
-        feverTimer <= 0 && (bossChaser.throwWindup > 0 || !!activeBossPaper()));
+        feverTimer <= 0 && (bossChaser.throwWindup > 0 || !!targeted));
 
     // 上司チェイス距離メーター＆危機アラート
     const gapPx = Math.max(0, player.x - bossChaser.x - 30);
@@ -1806,10 +1980,16 @@ function updateHUD() {
         bossChaser.wasClose = true;
         bossChaser.reactionTime = 1.25;
     }
-    if (bossChaser.stunTimer > 0.45) {
+    if (feverTimer <= 5 && feverTimer > 4.28) {
+        setBossReaction('paper');
+    } else if (feverTimer <= 4.28 && feverTimer > 2.85) {
+        setBossReaction('stamp');
+    } else if (bossChaser.stunTimer > 0.45) {
         setBossReaction('hit');
     } else if (feverTimer <= 0 && gapPx < 82 && bossChaser.reactionTime > 0) {
         setBossReaction('near');
+    } else if (bossChaser.chairTime > 6.25 && feverTimer <= 0) {
+        setBossReaction('chair');
     } else {
         setBossReaction('');
     }
@@ -1819,7 +1999,19 @@ function setBossReaction(mood) {
     if (bossReaction.dataset.mood === mood) return;
     bossReaction.dataset.mood = mood;
     bossReaction.hidden = !mood;
-    bossReactionText.textContent = mood === 'hit' ? '直撃！' : mood === 'near' ? 'すぐ後ろ！' : '';
+    if (mood === 'paper') {
+        bossReactionText.textContent = '前が見えん！';
+    } else if (mood === 'stamp') {
+        bossReactionText.textContent = '押しちゃった。';
+        sfx.playBossBonk();
+    } else if (mood === 'chair') {
+        const quips = ['経費で買った。', 'これ、社用車。', '免許はいらん。', '直帰は許さん。'];
+        bossReactionText.textContent = quips[(bossChaser.chairCount - 1) % quips.length];
+    } else if (mood === 'hit') {
+        bossReactionText.textContent = bossChaser.chairTime > 0 ? '止め方どこ？' : '直撃！';
+    } else {
+        bossReactionText.textContent = mood === 'near' ? 'すぐ後ろ！' : '';
+    }
 }
 
 function showResult() {
@@ -1844,7 +2036,7 @@ function showResult() {
     totalAccumulatedPts += totalRunPts;
     localStorage.setItem('no_overtime_total_pts', String(totalAccumulatedPts));
 
-    const prevRec = bestRecords[selectedDifficulty] || { bestScore: 0, bestDist: 0 };
+    const prevRec = bestRecords[recordKey()] || { bestScore: 0, bestDist: 0 };
     let isNewRecord = false;
     if (totalRunPts > prevRec.bestScore) {
         prevRec.bestScore = totalRunPts;
@@ -1854,7 +2046,7 @@ function showResult() {
         prevRec.bestDist = distInt;
         isNewRecord = true;
     }
-    bestRecords[selectedDifficulty] = prevRec;
+    bestRecords[recordKey()] = prevRec;
     localStorage.setItem('no_overtime_endless_records', JSON.stringify(bestRecords));
 
     const nrBadge = document.getElementById('new-record-badge');
@@ -1897,6 +2089,13 @@ function draw() {
         ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
     }
 
+    if (rearView) laneRun.draw();
+    else drawSideView();
+    drawOverlayEffects();
+    ctx.restore();
+}
+
+function drawSideView() {
     const groundY = getGroundY();
     const activeDist = distance;
     const lapDist = activeDist % LAP_DISTANCE;
@@ -1904,6 +2103,9 @@ function draw() {
 
     // 1. 3層パララックス背景
     drawBackground(groundY, worldScroll, lapDist);
+    if (gameState === STATE.PLAYING && (feverTimer > 0 || boostTimer > 0 || distance >= 110)) {
+        drawSpeedLines();
+    }
 
     // 2. 300mごとの自動改札チェックポイント（近づくと毎回出現！）
     if (gameState !== STATE.TITLE) {
@@ -1925,22 +2127,18 @@ function draw() {
     drawFloor(groundY, worldScroll, lapDist);
 
     // 4. 残像
-    afterimages.forEach(ai => {
-        ctx.save();
-        ctx.globalAlpha = (ai.life / ai.maxLife) * 0.35;
-        ctx.fillStyle = ai.color;
-        ctx.beginPath();
-        if (ai.isSliding) {
-            ctx.roundRect(ai.x - 24, ai.y - 26, 48, 22, 8);
-        } else {
-            ctx.roundRect(ai.x - 14, ai.y - 74, 28, 66, 10);
+    if (characterSheetReady(employeeSheet)) {
+        for (const ghost of afterimages) {
+            ctx.save();
+            ctx.translate(ghost.x, groundY - ghost.height);
+            ctx.globalAlpha = .38 * ghost.life / ghost.maxLife;
+            transformPlayer(ghost.sliding, ghost.angle);
+            drawCharacterFrame(employeeSheet, ghost.frame, 120);
+            ctx.restore();
         }
-        ctx.fill();
-        ctx.restore();
-    });
+    }
 
-    // 5. アイテム
-    items.forEach((it, idx) => drawItem(it, groundY, idx));
+    for (const item of items) drawItem(item, groundY);
 
     // 6. 障害物
     obstacles.forEach(ob => drawObstacle(ob, groundY));
@@ -1981,11 +2179,6 @@ function draw() {
         drawBossThrowCue(groundY);
     }
 
-    // 12. スピード線
-    if (gameState === STATE.PLAYING && (feverTimer > 0 || boostTimer > 0 || lapDist >= 200 || currentDay >= 2)) {
-        drawSpeedLines();
-    }
-
     // 13. 上司接近の脈打つ赤ビネット（画面左＆四隅）
     if (gameState === STATE.PLAYING && feverTimer <= 0) {
         const gapPx = Math.max(0, player.x - bossChaser.x - 30);
@@ -2006,14 +2199,18 @@ function draw() {
         ctx.globalAlpha = Math.max(0, Math.min(1, (pop.life / pop.maxLife) * 1.5));
         ctx.font = `900 ${pop.size}px "Yu Gothic", Meiryo, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#162034';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4;
         ctx.strokeText(pop.text, pop.x, pop.y);
         ctx.fillStyle = pop.color;
         ctx.fillText(pop.text, pop.x, pop.y);
         ctx.restore();
     });
 
+}
+
+function drawOverlayEffects() {
     // 15. 画面フラッシュ
     if (screenFlash > 0) {
         ctx.save();
@@ -2032,8 +2229,6 @@ function draw() {
         ctx.fillRect(-6, -4, 12, 8);
         ctx.restore();
     });
-
-    ctx.restore();
 }
 
 const OBSTACLE_CUES = {
@@ -2047,7 +2242,7 @@ function drawObstacleCue(groundY) {
     let next = null;
     let seconds = leadTime;
     for (const ob of obstacles) {
-        if (ob.smashed || ob.cleared || ob.vx >= 0) continue;
+        if (ob.smashed || ob.cleared || ob.feverProtected || ob.vx >= 0) continue;
         const contactX = player.x + 14 + ob.w / 2 - 6;
         const eta = (ob.x - contactX) / -ob.vx;
         if (eta >= 0 && eta < seconds) {
@@ -2060,13 +2255,9 @@ function drawObstacleCue(groundY) {
     const cue = OBSTACLE_CUES[next.deflectable ? 'guard' : next.yOffset > 0 ? 'slide' : 'jump'];
     const ready = seconds <= cue.readyIn;
     const x = Math.min(W - 57, Math.max(player.x + 74, next.x));
-    const cueClearance = next.kind === 'gossip' ? 105 : 88;
-    let y = groundY - Math.max(cueClearance, next.yOffset + next.h + 23);
-    for (const item of items) {
-        if (!item.collected && Math.abs(item.x - x) < 68) {
-            y = Math.min(y, groundY - item.yOffset - 42);
-        }
-    }
+    // アイテムが画面に入る前から予告の高さを揃える。
+    const clearance = next.hasCoffee ? 202 : next.kind === 'gossip' ? 112 : 92;
+    const y = groundY - Math.max(clearance, next.yOffset + next.h + 32);
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = cue.color;
@@ -2089,15 +2280,16 @@ function drawObstacleCue(groundY) {
 
 function drawBossThrowCue(groundY) {
     const paper = activeBossPaper();
+    if (rearView && paper && !paper.lanes.includes(laneRun.target)) return;
     const windup = bossChaser.throwWindup;
     if (!paper && windup <= 0) return;
     const total = BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT;
     const impactX = player.x - 14 - ((paper?.w ?? 0) / 2 - 6);
     const seconds = paper ? Math.max(0, (impactX - paper.x) / paper.vx) : windup + BOSS_THROW_FLIGHT;
     const queued = paper ? paper.guardQueued : bossChaser.throwGuardQueued;
-    const x = Math.max(79, Math.min(W - 79, player.x - 62));
+    const x = rearView ? W / 2 : Math.max(79, Math.min(W - 79, player.x - 62));
     ctx.save();
-    ctx.translate(x, groundY - 174);
+    ctx.translate(x, rearView ? H * .37 : groundY - 174);
     ctx.fillStyle = '#63274c';
     ctx.strokeStyle = queued ? '#fef08a' : '#28152b';
     ctx.lineWidth = queued ? 3 : 2;
@@ -2110,7 +2302,7 @@ function drawBossThrowCue(groundY) {
     ctx.font = '900 12px "Yu Gothic", Meiryo, sans-serif';
     ctx.fillText('背後から書類', 0, -5);
     ctx.font = '900 10px "Yu Gothic", Meiryo, sans-serif';
-    ctx.fillText(queued ? 'ガード準備完了' : '→ ガードを1回', 0, 9);
+    ctx.fillText(queued ? 'ガード準備完了' : rearView ? 'ガードを1回' : '→ ガードを1回', 0, 9);
     ctx.fillStyle = 'rgba(255,255,255,.26)';
     ctx.fillRect(-58, 15, 116, 3);
     ctx.fillStyle = queued ? '#fef08a' : '#fbcfe8';
@@ -2122,7 +2314,7 @@ function drawSpeedLines() {
     ctx.save();
     ctx.strokeStyle = feverTimer > 0 ? 'rgba(244, 114, 182, 0.35)' : 'rgba(255, 255, 255, 0.26)';
     ctx.lineWidth = 2;
-    const count = feverTimer > 0 ? 12 : 7;
+    const count = feverTimer > 0 ? 12 : boostTimer > 0 ? 8 : Math.min(7, Math.floor(distance / 55));
     for (let i = 0; i < count; i++) {
         const y = ((i * 97 + gameTime * 240) % (H - 120)) + 20;
         const x = W - ((gameTime * 1450 + i * 213) % (W + 200));
@@ -2324,7 +2516,7 @@ const ADDITIONAL_PROPS = {
     overtime_sign: { cell: 0, crop: [33, 123, 318, 138], w: 86, h: 37 },
     gossip: { cell: 1, crop: [89, 33, 206, 318], w: 43, h: 59 },
     energy: { cell: 2, crop: [78, 33, 228, 318], w: 27, h: 38 },
-    heal: { cell: 3, crop: [33, 42, 318, 300], w: 36, h: 34 }
+    heal: { cell: 3, crop: [31, 31, 322, 322], w: 36, h: 34 }
 };
 
 function drawProp(sheet, prop, x, y) {
@@ -2405,34 +2597,56 @@ function drawStationGate(gx, groundY, isOpen) {
     ctx.restore();
 }
 
-function drawItem(it, groundY, idx) {
-    const iy = groundY - it.yOffset + Math.sin(gameTime * 6 + idx) * 6;
+function pickupY(item, groundY) {
+    return groundY - item.yOffset + (item.pulled ? 0 : Math.sin(gameTime * 5) * 3);
+}
+
+function drawItem(item, groundY) {
+    if (item.x > W + 38 || item.x < -38) return;
+    const energy = item.kind === 'energy';
+    const accent = energy ? '#ffbc17' : '#16e6a0';
+    const pulse = Math.sin(gameTime * 6);
     ctx.save();
-    ctx.translate(it.x, iy);
-
-    ctx.fillStyle = it.kind === 'energy' ? 'rgba(245, 158, 11, 0.25)' : 'rgba(16, 185, 129, 0.28)';
+    ctx.translate(item.x, pickupY(item, groundY));
+    ctx.fillStyle = energy ? '#fff2b1' : '#dcfff3';
+    ctx.strokeStyle = '#162034';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 22 + Math.sin(gameTime * 10) * 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    const pickup = ADDITIONAL_PROPS[it.kind];
-    if (pickup && characterSheetReady(additionalPropsSheet)) {
-        drawProp(additionalPropsSheet, pickup, -pickup.w / 2, -pickup.h / 2);
-        ctx.restore();
-        return;
-    }
-
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = it.kind === 'energy' ? '#f59e0b' : '#10b981';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 23, 0, Math.PI * 2);
+    ctx.stroke();
 
-    ctx.font = '900 17px "Yu Gothic", Meiryo, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(it.kind === 'energy' ? '☕' : '💚', 0, 6);
+    const pickup = ADDITIONAL_PROPS[item.kind];
+    if (characterSheetReady(additionalPropsSheet)) {
+        drawProp(additionalPropsSheet, pickup, -pickup.w / 2, -pickup.h / 2);
+    } else {
+        ctx.fillStyle = '#162034';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(energy ? '⚡' : '+', 0, 8);
+    }
+    for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(21 * side, -19 * side);
+        const r = 6 + 2 * side * pulse;
+        ctx.beginPath();
+        ctx.moveTo(0, -r);
+        for (let n = 0; n < 4; n++) {
+            ctx.quadraticCurveTo(0, 0, r, 0);
+            ctx.rotate(Math.PI / 2);
+        }
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = energy ? '#d68700' : '#007554';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+    }
     ctx.restore();
 }
 
@@ -2442,7 +2656,7 @@ function drawOvertimeSign(ob, groundY, centerY) {
     if (!ob.smashed) {
         // 細い吊り線を背景の天井につなぎ、看板本体の高さを読みやすくする。
         const sceneryHeight = Math.min(groundY, 434);
-        const ceilingY = groundY - sceneryHeight * .87 - centerY;
+        const ceilingY = rearView ? -275 : groundY - sceneryHeight * .87 - centerY;
         ctx.strokeStyle = 'rgba(32, 45, 61, .42)';
         ctx.lineWidth = 1.25;
         ctx.beginPath();
@@ -2476,7 +2690,18 @@ function drawObstacle(ob, groundY) {
     ctx.save();
     ctx.translate(ox, oy - ob.h / 2);
     ctx.rotate(ob.rot);
+    if (ob.feverProtected && !ob.smashed) {
+        ctx.strokeStyle = '#ff80bc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(ob.w, ob.h) * .7, 0, Math.PI * 2);
+        ctx.stroke();
+    }
 
+    if (!ob.smashed) {
+        ctx.shadowColor = '#fff9da';
+        ctx.shadowBlur = Math.min(10, 4 * canvas.width / W);
+    }
     if (ob.kind === 'overtime_sign') {
         drawOvertimeSign(ob, groundY, oy - ob.h / 2);
         ctx.restore();
@@ -2486,11 +2711,14 @@ function drawObstacle(ob, groundY) {
     const prop = OFFICE_PROPS[ob.kind];
     if (prop && characterSheetReady(officePropsSheet)) {
         if (ob.deflectable && !ob.smashed) {
-            const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
-            glow.addColorStop(0, 'rgba(252,211,77,.34)');
-            glow.addColorStop(1, 'rgba(252,211,77,0)');
-            ctx.fillStyle = glow;
-            ctx.fillRect(-34, -34, 68, 68);
+            ctx.fillStyle = '#a32d1e';
+            ctx.strokeStyle = '#fff5db';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-22, -22, 44, 44, 7);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
         }
         if (ob.kind === 'phone') ctx.translate(Math.sin(gameTime * 42) * 1.2, 0);
         const top = ob.kind === 'copier' ? ob.h / 2 - prop.h : -prop.h / 2;
@@ -2626,6 +2854,8 @@ function loadCharacterSheet(file) {
 }
 
 const employeeSheet = loadCharacterSheet('./models/employee_sprites.png');
+const chairRider = loadCharacterSheet('./models/chair_rider.png');
+const copierRider = loadCharacterSheet('./models/copier_rider.png');
 const bossSheet = loadCharacterSheet('./models/boss_sprites.png');
 
 function characterSheetReady(sheet) {
@@ -2650,6 +2880,84 @@ function drawCharacterFrame(sheet, frame, size) {
     ctx.restore();
 }
 
+// Eight views of each posed rig, ordered in 45 degree steps.
+function drawRider(sheet, angle, size) {
+    const frame = (Math.round(angle) % 8 + 8) % 8;
+    ctx.drawImage(sheet, frame % 4 * 320, Math.floor(frame / 4) * 320, 320, 320,
+        -size / 2, -size * .91, size, size);
+}
+
+function drawRocketChair(stunned, sliding) {
+    const t = 8 - bossChaser.chairTime;
+    const spin = stunned ? 16 * (1 - (bossChaser.stunTimer / 1.6) ** 2) : 0;
+    const direction = rearView ? 0 : 5;
+    ctx.save();
+    if (sliding) ctx.scale(1.12, .53);
+    const shake = Math.sin(playTime * 34);
+    ctx.rotate(shake * .023);
+    if (!stunned) {
+        // Flickering twin exhausts at the two nozzle positions.
+        for (const side of [-1, 1]) {
+            if (!rearView && side === 1) continue;
+            ctx.save();
+            ctx.translate(rearView ? side * 23 : -29, rearView ? -27 : -30);
+            ctx.rotate(rearView ? -side * .14 : 1.3);
+            for (const [width, length, color] of [[8, 39, '#ff5c1b'], [5, 30, '#ffca25'], [3, 20, '#fffde4']]) {
+                const end = length * (.84 + shake * .16);
+                ctx.beginPath();
+                ctx.moveTo(-width, 0);
+                ctx.quadraticCurveTo(-width, end * .5, 0, end);
+                ctx.quadraticCurveTo(width, end * .5, width, 0);
+                ctx.fillStyle = color;
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+    const turn = t < .48 ? Math.floor(t * 8 / .48) : 0;
+    drawRider(chairRider, direction + turn + spin, 146);
+    if (stunned) {
+        ctx.fillStyle = '#ffce39';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillText('★', 21 * Math.sin(playTime * 18), -101);
+    }
+    ctx.restore();
+}
+
+function drawCopierRide() {
+    ctx.save();
+    ctx.rotate(.045 * Math.sin(playTime * 15));
+    drawRider(copierRider, rearView ? 0 : 5, 132);
+    // Print leave requests in a fan trailing the copier.
+    for (let i = 0; i < 6; i++) {
+        const age = ((6.2 - feverTimer) * 1.5 + i / 6) % 1;
+        const side = i % 2 ? -1 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (1 - age) * 3);
+        const dx = rearView ? side * age * (56 + i * 6) : -19 - age * (82 + i * 8);
+        const dy = rearView ? -27 + age * 92 : -24 - age * (60 + side * 38);
+        ctx.translate(dx, dy - Math.sin(age * Math.PI) * 20);
+        ctx.rotate(side * (.18 + age * 2.8));
+        ctx.fillStyle = '#fffdf4';
+        ctx.strokeStyle = '#583c45';
+        ctx.lineWidth = .8;
+        ctx.fillRect(-10, -13, 20, 26);
+        ctx.strokeRect(-10, -13, 20, 26);
+        ctx.fillStyle = '#292944';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('有給', 0, -4);
+        ctx.fillRect(-7, -1, 13, .6);
+        ctx.fillRect(-7, 2, 8, .6);
+        ctx.strokeStyle = '#e42c20';
+        ctx.beginPath();
+        ctx.arc(4, 7, 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 function drawBossSquad(leadX, groundY) {
     const gapPx = Math.max(0, player.x - leadX - 30);
     const danger = Math.max(0, Math.min(1, 1 - gapPx / 120));
@@ -2671,7 +2979,8 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     const isLeader = variant === 0;
     const showAction = isLeader && gameState !== STATE.TITLE;
     const stunned = showAction && bossChaser.stunTimer > 0;
-    const hasSprite = characterSheetReady(bossSheet);
+    const sheet = rearView && characterSheetReady(laneRun.boss) ? laneRun.boss : bossSheet;
+    const hasSprite = characterSheetReady(sheet);
     ctx.save();
     ctx.translate(bx, groundY);
     ctx.scale(scale, scale);
@@ -2691,19 +3000,23 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
 
     ctx.save();
     ctx.translate(0, -lift);
-    if (stunned && bossChaser.bonkAnim > 0) {
+    if (stunned && bossChaser.bonkAnim > 0 && !bossChaser.chairTime) {
         ctx.translate(0, -45);
         ctx.rotate(-bossChaser.bonkAnim * 1.4);
         ctx.translate(0, 45);
     }
-    if (isLeader && danger > 0.35 && feverTimer <= 0) {
+    if (!rearView && isLeader && danger > 0.35 && feverTimer <= 0 && !bossChaser.chairTime) {
         ctx.fillStyle = `rgba(239, 68, 68, ${danger * 0.26})`;
         ctx.beginPath();
         ctx.arc(0, -54 - bounce, 44 + Math.sin(phase) * 2, 0, Math.PI * 2);
         ctx.fill();
     }
 
-    if (hasSprite) {
+    const riding = isLeader && bossChaser.chairTime > 0 && !bossChaser.throwWindup
+        && !bossChaser.throwRelease && characterSheetReady(chairRider);
+    if (riding) {
+        drawRocketChair(stunned, sliding);
+    } else if (hasSprite) {
         const stride = stunned ? 2 : runFrame(phase);
         let frame = variant * RUN_FRAME_COUNT + stride;
         if (showAction && !stunned && bossSheet.naturalHeight >= 7 * CHARACTER_CELL) {
@@ -2712,7 +3025,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
             else if (bossChaser.throwWindup > 0) frame = BOSS_POSE.windup;
             else if (bossChaser.throwRelease > 0) frame = BOSS_POSE.release;
         }
-        drawCharacterFrame(bossSheet, frame, 125);
+        drawCharacterFrame(sheet, frame, 125);
         if (frame === BOSS_POSE.windup && characterSheetReady(officePropsSheet)) {
             ctx.save();
             ctx.translate(-13, -59);
@@ -2820,7 +3133,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     }
 
     ctx.restore();
-    if (currentDay > 1) {
+    if (!rearView && currentDay > 1) {
         ctx.fillStyle = '#162034';
         const roleY = hasSprite ? 4 : -42 - bounce;
         ctx.fillRect(-16, roleY, 32, 13);
@@ -2831,12 +3144,12 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     }
 
     // 顔の演出中やジャンプ中のぼくくんと重なるときは、走路からフキダシを外す。
-    const speechOverlap = player.y > 0
+    const speechOverlap = popups.length > 0 || player.y > 0
         && player.x - 24 < bx + 160 * scale
         && player.y + 90 > (114 + bounce) * scale
         && player.y < (142 + bounce) * scale;
     const throwing = showAction && (bossChaser.throwWindup > 0 || activeBossPaper());
-    if (bossChaser.shoutTimer > 4.4 && isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
+    if (!rearView && bossChaser.shoutTimer > 4.4 && isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
         ctx.save();
         ctx.fillStyle = danger > 0.6 ? '#fef2f2' : '#ffffff';
         ctx.strokeStyle = danger > 0.6 ? '#dc2626' : '#0f172a';
@@ -2853,6 +3166,27 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     }
 
     ctx.restore();
+}
+
+function playerFrame() {
+    if (player.isSliding) return PLAYER_POSE.slide;
+    if (player.isGuarding && feverTimer <= 0) return PLAYER_POSE.guard;
+    if (player.y > 0) return player.vy > 0 ? PLAYER_POSE.jumpUp : PLAYER_POSE.jumpDown;
+    return runFrame(player.runCycle);
+}
+
+function transformPlayer(sliding, angle) {
+    if (selectedForm === 'roll' && !sliding) {
+        ctx.translate(0, -28);
+        ctx.rotate(angle);
+        ctx.translate(0, 28);
+    } else if (selectedForm === 'beast' && !sliding) {
+        ctx.translate(0, -18);
+        ctx.rotate(Math.PI * 0.42);
+    } else if (sliding && !characterSheetReady(employeeSheet)) {
+        ctx.translate(0, -14);
+        ctx.rotate(-Math.PI * 0.42);
+    }
 }
 
 function drawPlayer(px, py, groundY) {
@@ -2876,25 +3210,17 @@ function drawPlayer(px, py, groundY) {
     const hasSprite = characterSheetReady(employeeSheet);
     const headY = player.isSliding && hasSprite ? -34 : -76;
 
-    if (selectedForm === 'roll' && !player.isSliding) {
-        ctx.translate(0, -28);
-        ctx.rotate(gameTime * 16);
-        ctx.translate(0, 28);
-    } else if (selectedForm === 'beast' && !player.isSliding) {
-        ctx.translate(0, -18);
-        ctx.rotate(Math.PI * 0.42);
-    } else if (player.isSliding && !hasSprite) {
-        ctx.translate(0, -14);
-        ctx.rotate(-Math.PI * 0.42);
+    if (isFever && characterSheetReady(copierRider)) {
+        drawCopierRide();
+        ctx.restore();
+        return;
     }
+    transformPlayer(player.isSliding, gameTime * 16);
 
     const legSwing = Math.sin(player.runCycle) * 14;
     if (hasSprite) {
-        let frame = runFrame(player.runCycle);
-        if (player.isSliding) frame = PLAYER_POSE.slide;
-        else if (player.isGuarding && !isFever) frame = PLAYER_POSE.guard;
-        else if (player.y > 0) frame = player.vy > 0 ? PLAYER_POSE.jumpUp : PLAYER_POSE.jumpDown;
-        drawCharacterFrame(employeeSheet, frame, 120);
+        const sheet = rearView && characterSheetReady(laneRun.employee) ? laneRun.employee : employeeSheet;
+        drawCharacterFrame(sheet, playerFrame(), 120);
     } else {
         ctx.strokeStyle = isFever ? '#0284c7' : '#1e293b';
         ctx.lineWidth = 7;
@@ -3056,5 +3382,6 @@ window.onload = function () {
     requestAnimationFrame(gameLoop);
 };
 </script>
+<script src="./lane-run.js"></script>
 </body>
 </html>

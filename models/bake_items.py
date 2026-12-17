@@ -42,8 +42,8 @@ def lathe(name, stations, materials, segments=64):
 def coffee():
     paper = material('Warm double-wall paper',(.72,.60,.39),.58)
     lid = material('Cream molded lid',(.89,.83,.69),.43)
-    sleeve = material('Chestnut cardboard sleeve',(.23,.083,.029),.72)
-    sleeve_trim = material('Gold foil striping',(.81,.43,.096),.39,.28)
+    sleeve = material('Chestnut cardboard sleeve',(.115,.025,.013),.72)
+    sleeve_trim = material('Gold foil striping',(1,.57,.025),.39,.28)
     dark = material('Lid opening',(.069,.035,.019),.67)
     lathe('Insulated takeaway cup',[
         (.00,.219,0),(.018,.232,0),(.075,.236,0),(.19,.25,2),(.217,.272,3),
@@ -53,12 +53,23 @@ def coffee():
     ob=box('Recessed sip opening',(0,-.215,.897),(.134,.057,.010),dark,.012)
     ob.rotation_euler.z=.03
     cylinder('Embossed lid center',(0,0,.901),.105,.011,lid)
-    box('Foil café seal',(0,-.297,.399),(.232,.011,.146),sleeve_trim,.025)
-    text('Café seal','18:00',(0,-.304,.402),.094,dark)
+    # A raised lightning bolt stays legible at gameplay scale.
+    outline = [(.02,.548),(-.133,.373),(-.022,.373),(-.068,.224),
+               (.139,.427),(.034,.427),(.097,.548)]
+    mesh = bpy.data.meshes.new('Bolt')
+    front = [(x,-.322,z) for x,z in outline]
+    mesh.from_pydata(front, [], [list(range(len(front)))])
+    bolt = bpy.data.objects.new('Espresso bolt',mesh)
+    bpy.context.collection.objects.link(bolt)
+    mesh.materials.append(material('Lemon enamel',(1,.78,.034),.34))
+    bolt.modifiers.new('Relief','SOLIDIFY').thickness = .069
+    edge = bolt.modifiers.new('Soft edge','BEVEL')
+    edge.width = .006
+    edge.segments = 3
 
 
 def stamp():
-    mint=material('Mint enamel stamp body',(.032,.45,.25),.34,.11)
+    mint=material('Mint enamel stamp body',(.008,.56,.22),.34,.11)
     green=material('Dark green grip',(.018,.16,.088),.58)
     soft=material('Silicone stamp base',(.031,.075,.046),.74)
     white=material('White recovery inset',(.88,.89,.75),.38)
@@ -68,8 +79,8 @@ def stamp():
     box('Green transit stamp housing',(0,0,.323),(.77,.57,.331),mint,.055)
     box('Handle neck',(0,0,.537),(.33,.29,.13),mint,.049)
     box('Soft press handle',(0,0,.666),(.56,.41,.19),green,.081)
-    box('Vertical first-aid inlay',(0,-.29,.321),(.080,.012,.193),white,.012)
-    box('Horizontal first-aid inlay',(0,-.29,.321),(.197,.012,.080),white,.012)
+    box('Vertical first-aid inlay',(0,-.29,.321),(.117,.022,.302),white,.012)
+    box('Horizontal first-aid inlay',(0,-.29,.321),(.338,.023,.102),white,.012)
     for offset in (-1,1):
         box('Non-slip grip detail',(offset*.236,-.177,.662),(.028,.015,.12),mint,.007)
 
@@ -109,7 +120,7 @@ def render_atlas():
         ('overtime_sign',Matrix.Identity(4)),
         ('chatting_staff',Matrix.Identity(4)),
         ('coffee_pickup',Matrix.Rotation(-.10,4,'Z')),
-        ('recovery_stamp',Matrix.Rotation(.38,4,'Z') @ Matrix.Rotation(.21,4,'X'))
+        ('recovery_stamp',Matrix.Rotation(.23,4,'Z') @ Matrix.Rotation(.21,4,'X'))
     ]):
         before=set(scene.objects)
         bpy.ops.import_scene.gltf(filepath=str(OUT/f'{name}.glb'))

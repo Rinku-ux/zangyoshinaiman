@@ -158,3 +158,111 @@ kbd{color:var(--key);font:bold 21px Arial}
 }
 @keyframes pop{from{transform:scale(1.2)}to{transform:none}}
 .combo-pop{animation:pop .16s ease-out}
+#hud-combo-wrap.streak {
+    background: var(--gold);
+    color: var(--ink);
+    box-shadow: 3px 3px var(--ink);
+}
+#hud-combo-wrap.streak .combo-pop {
+    animation: streak-pop .32s ease-out;
+}
+@keyframes streak-pop {
+    0% { transform: scale(.9); }
+    40% { transform: scale(1.22) rotate(-5deg); }
+    100% { transform: none; }
+}
+
+/* 視点とレーン移動 */
+#view-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 2px solid var(--ink);
+    margin-bottom: 12px;
+}
+#view-selector button {
+    font-size: 14px;
+    padding: 8px 2px;
+}
+#view-selector button::before {
+    content: "→";
+    margin-right: .6em;
+    font: bold 18px Arial;
+}
+#view-selector [data-view="rear"]::before { content: "↑"; }
+#view-selector button[aria-pressed=true]::before { color: var(--gold); }
+body:not(.rear) #controls .lane-key { display: none; }
+#controls .lane-key { --key: #fff6df; flex: .62; }
+.rear #controls { font-size: 12px; gap: 4px; }
+.rear #btn-guard kbd { font-size: 14px; }
+.rear #controls button { height: 48px; font-size: 12px; }
+@media (pointer: coarse), (max-width: 540px) {
+    .rear #controls button { height: 55px; gap: 1px; flex-direction: column; }
+    .rear #btn-guard kbd { font-size: 0; }
+    .rear #btn-guard kbd::before { content: 'タップ'; font: bold 12px sans-serif; }
+    .rear #controls .lane-key kbd { font-size: 25px; }
+}
+@media (max-aspect-ratio: 4/5) {
+    .art { bottom: 284px; }
+    .runner { width: min(71%, calc(51vh - 182px)); }
+    .boss { width: min(54%, calc(46vh - 170px)); }
+}
+@media (max-height: 720px) {
+    #view-selector { margin-bottom: 6px; }
+    #view-selector button { font-size: 12px; padding: 5px 0; }
+    #view-selector button::before { font-size: 14px; margin-right: .3em; }
+}
+@media (max-aspect-ratio: 4/5) and (max-height: 720px) {
+    .art { bottom: 215px; }
+    .runner { width: min(71%, calc(52vh - 150px)); }
+    .boss { width: min(54%, calc(45vh - 138px)); }
+}
+@media (max-height: 480px) {
+    .menu { font-size: 9vh; }
+    .rear #controls button { height: 38px; flex-direction: row; }
+    .rear #btn-guard kbd { display: none; }
+}
+@media (max-height: 360px) {
+    .menu { font-size: 7.5vh; }
+    #view-selector button { padding: 2px; }
+}
+
+/* コピー機から飛んできた有給届 */
+.boss-face { position: relative; }
+#boss-reaction:is([data-mood=paper], [data-mood=stamp]) .boss-face::before {
+    content: "有給届";
+    position: absolute;
+    inset: 10% 19%;
+    transform: rotate(-13deg);
+    background: repeating-linear-gradient(#fffdf5 0 6px, #cbc6bd 6px 7px);
+    box-shadow: 1px 2px 4px #220e11a6;
+    color: var(--ink);
+    font-size: 10px;
+    text-align: center;
+}
+#boss-reaction[data-mood=paper] .boss-face::before {
+    animation: paper-hit .19s ease-out;
+}
+#boss-reaction[data-mood=stamp] .boss-face::after {
+    content: "承認";
+    position: absolute;
+    top: 33%;
+    left: 16%;
+    color: #c42813;
+    border: 3px double;
+    padding: 0 3px;
+    font-size: 16px;
+    line-height: 1.25;
+    transform: rotate(-15deg);
+    background: #fffaf0df;
+    animation: stamp-hit .21s ease-out;
+}
+@keyframes paper-hit {
+    from { transform: translate(25px, 38px) scale(.4) rotate(45deg); }
+}
+@keyframes stamp-hit {
+    from { transform: scale(2.6) rotate(-15deg); opacity: .15; }
+    70% { transform: scale(.82) rotate(-15deg); }
+}
+@media (max-width:610px) {
+    #boss-reaction { left: 0; transform: none; font-size: 14px; }
+}
