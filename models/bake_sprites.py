@@ -180,7 +180,7 @@ def bake_boss_portraits(source, rig, meshes, tracks):
     direction = Vector((-.29, -.95, .09)).normalized()
     rotation = direction.to_track_quat('Z', 'Y')
     right = rotation @ Vector((1, 0, 0))
-    portrait_span = .41
+    portrait_span = .325
     for index in range(2):
         position = right * (index - .5) * portrait_span
         replica(scene, rig, meshes, pose, position)
@@ -199,8 +199,9 @@ def bake_boss_portraits(source, rig, meshes, tracks):
     camera.data.ortho_scale = portrait_span * 2
     scene.camera = camera
     studio(scene)
-    scene.render.resolution_x = 512
-    scene.render.resolution_y = 256
+    scene.view_settings.exposure = .95
+    scene.render.resolution_x = 768
+    scene.render.resolution_y = 384
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'

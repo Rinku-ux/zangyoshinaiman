@@ -99,7 +99,7 @@ details .line{margin-top:6px;font-size:12px}
 #btn-mute[aria-pressed=false] .silent,#btn-mute[aria-pressed=true] .sound{display:none}
 .chase{top:14px;left:50%;transform:translateX(-50%);width:230px;display:flex;align-items:center;gap:10px;font-size:13px;padding:8px 14px}
 #boss-reaction{position:absolute;display:flex;align-items:center;background:#982619;top:calc(100% + 6px);left:50%;transform:translateX(-50%);padding-right:14px;white-space:nowrap;font-size:16px}
-.boss-face{background:url(models/boss_faces.png) left center/200% 100%;width:76px;height:76px}
+.boss-face{background:url(models/boss_faces.png) left center/200% 100%;width:92px;height:92px}
 #boss-reaction[data-mood=hit] .boss-face{background-position:right center}
 #hud-combo-wrap{left:14px;top:112px;padding:5px 10px;color:var(--gold)}
 #hud-combo{display:inline-block}
@@ -126,7 +126,7 @@ kbd{color:var(--key);font:bold 21px Arial}
     #hud-combo-wrap,#fever-banner,#zone-cutin{top:86px;font-size:12px;padding:4px 7px}
     #hud-combo-wrap{left:6px}
     #zone-cutin,#fever-banner{right:6px}
-    .boss-face{width:56px;height:56px}
+    .boss-face{width:68px;height:68px}
 }
 @media(max-width:610px){
     .chase{top:86px;left:6px;transform:none}
@@ -139,7 +139,7 @@ kbd{color:var(--key);font:bold 21px Arial}
 @media(max-height:500px){
     #controls{bottom:4px}
     #controls button{flex-direction:row;height:39px}
-    .boss-face{height:42px;width:42px}
+    .boss-face{height:54px;width:54px}
 }
 
 @media(max-aspect-ratio:4/5) and (max-height:720px){
