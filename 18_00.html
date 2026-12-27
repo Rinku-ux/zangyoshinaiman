@@ -57,9 +57,10 @@
         <button id="btn-lyrics" aria-label="歌詞表示" aria-pressed="true">歌詞 <span></span></button>
         <div id="bgm-selector" role="group" aria-label="BGM">
             <span>BGM</span>
+            <button data-bgm="theme">主題歌</button>
             <button data-bgm="auto">3日交代</button>
             <button data-bgm="inst">インスト</button>
-            <button data-bgm="vocal">歌入り</button>
+            <button data-bgm="vocal">Sneak Out</button>
         </div>
         <button class="primary" id="btn-resume">つづける</button>
         <button id="btn-pause-retry">最初から</button>
@@ -1099,8 +1100,7 @@ function updateMusicButtons() {
 }
 for (const button of musicButtons) {
     button.addEventListener('click', () => {
-        sfx.music.mode = button.dataset.bgm;
-        localStorage.setItem('no_overtime_bgm', sfx.music.mode);
+        sfx.music.setMode(button.dataset.bgm);
         updateMusicButtons();
     });
 }
