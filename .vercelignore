@@ -1,0 +1,16 @@
+# The game uses the rendered sprites and the loop-ready audio.
+models/backgrounds/*.glb
+models/*.glb
+models/*.blend*
+models/*.py
+models/boss_detail.png
+models/characters.png
+models/desk_rear.png
+models/employee_sprites.png
+models/employee_rear.png
+models/chair_rider.png
+models/boss_rear.png
+models/copier_rider.png
+Boardroom_Getaway.mp3
+Sneak Out.mp3
+audio/Boardroom_Getaway_loop.mp3

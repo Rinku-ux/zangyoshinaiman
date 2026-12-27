@@ -2,15 +2,18 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>絶対に残業させないマン 〜エンドレス18:00脱出劇〜</title>
     <link rel="stylesheet" href="./game.css">
+    <link rel="stylesheet" href="./cockpit.css">
 </head>
 <body>
+<canvas id="office-scene" hidden aria-hidden="true"></canvas>
 <canvas id="game-canvas"></canvas>
 <div id="hud" class="hidden">
+    <div class="dashboard">
     <div class="route">
-        <div class="line"><span id="hud-zone"></span><strong id="hud-dist"></strong></div>
+        <div class="line"><span id="hud-zone"><b id="hud-day"></b><span id="hud-stage"></span></span><strong id="hud-dist"></strong></div>
         <div class="track"><div id="hud-progress"></div></div>
         <div class="line"><span id="hud-next-gate"></span><span id="hud-score"></span></div>
     </div>
@@ -20,25 +23,44 @@
             <button id="btn-mute" aria-label="消音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="sound" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg></button>
             <button id="btn-pause" aria-label="一時停止" title="一時停止 (Esc)"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg></button>
         </div>
+        <div id="pass-meter" class="line" role="status">
+            <span id="pass-label">身代わり</span><span class="punches" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
         <div class="line"><span id="fever-label">有給</span><div class="track"><div id="hud-fever-bar"></div></div></div>
+    </div>
     </div>
     <div class="chase">
         部長<div class="track"><div id="hud-boss-bar"></div></div><span id="hud-boss-dist"></span>
-        <div id="boss-reaction" role="status" hidden><div class="boss-face"></div><span id="boss-reaction-text"></span></div>
-    </div>
+        </div>
+    <div id="boss-reaction" role="status" hidden><div class="boss-face"></div><span id="boss-reaction-text"></span></div>
     <div id="hud-combo-wrap" class="hidden"><strong id="hud-combo"></strong> <span id="hud-combo-mult"></span></div>
     <div id="fever-banner" class="hidden">有給届、印刷中</div>
     <div id="zone-cutin" class="hidden"></div>
 </div>
 <div id="controls" class="hidden">
-    <button id="btn-left" class="lane-key" aria-label="左へ"><kbd>←</kbd></button>
-    <button id="btn-jump"><kbd>↑</kbd>ジャンプ</button>
-    <button id="btn-slide"><kbd>↓</kbd>スライド</button>
-    <button id="btn-guard"><kbd>→</kbd>ガード</button>
-    <button id="btn-right" class="lane-key" aria-label="右へ"><kbd>→</kbd></button>
+    <div id="lyrics" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg>
+        <span></span>
+    </div>
+    <div class="move-pad">
+        <button id="btn-left" aria-label="左へ" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 40 40"><path d="M34 20H6m12-12L6 20l12 12"/></svg></button>
+        <button id="btn-right" aria-label="右へ" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 40 40"><path d="M6 20h28M22 8l12 12-12 12"/></svg></button>
+    </div>
+    <div class="action-pad">
+        <button id="btn-guard"><svg viewBox="0 0 40 40"><path d="M20 3q7 5 15 6c0 14-5 21-15 28C10 30 5 23 5 9q8-1 15-6Z"/></svg>ガード</button>
+        <button id="btn-slide" aria-keyshortcuts="ArrowDown"><svg viewBox="0 0 40 40"><path d="M20 4v31M7 22l13 13 13-13"/></svg>スライド</button>
+        <button id="btn-jump" aria-keyshortcuts="ArrowUp Space"><svg viewBox="0 0 40 40"><path d="M20 36V5M7 18 20 5l13 13"/></svg>ジャンプ</button>
+    </div>
 </div>
 <div id="pause-screen" class="overlay hidden">
     <section><h2>休憩中</h2>
+        <button id="btn-lyrics" aria-label="歌詞表示" aria-pressed="true">歌詞 <span></span></button>
+        <div id="bgm-selector" role="group" aria-label="BGM">
+            <span>BGM</span>
+            <button data-bgm="auto">3日交代</button>
+            <button data-bgm="inst">インスト</button>
+            <button data-bgm="vocal">歌入り</button>
+        </div>
         <button class="primary" id="btn-resume">つづける</button>
         <button id="btn-pause-retry">最初から</button>
         <button id="btn-pause-title">タイトルへ</button>
@@ -82,28 +104,35 @@
     <p>部長を振り切って改札へ。<br>300mごとにライフが回復します。</p>
     <p id="lane-guide" hidden>左右スワイプでレーン移動。上下でジャンプとスライド、タップでガード。<br>キーボードは矢印キーとShift。</p>
     <p id="side-guide">↑　ジャンプは空中でもう一度<br>↓　長押しでスライド<br>→　ガードで書類を打ち返す</p>
-    <p>3コンボごとに加速。加速中は近くのアイテムを引き寄せます。</p>
+    <p>ボタンが光ったら回避。直前の回避・反射を3回決めると、身代わり社員証が次の衝突を1回防ぎます。</p>
+    <p>3コンボごとに加速。有給が満タンになると無敵に。</p>
     <p id="rear-guide" hidden>背後からの書類は予告中にガードを一度。</p>
     <form method="dialog"><button class="primary">戻る</button></form>
 </dialog>
 <div id="result-screen" class="overlay hidden">
     <section>
-        <div class="line"><span id="stat-day"></span><b id="new-record-badge" class="hidden">自己ベスト</b></div>
-        <h2 id="result-title">残業確定</h2>
+        <div class="line slip-header"><span id="stat-day"></span><b id="new-record-badge" class="hidden">自己ベスト</b></div>
+        <div class="verdict"><div class="boss-face" aria-hidden="true"></div><h2 id="result-title">残業確定</h2></div>
         <p id="result-reason"></p>
         <div class="line totals"><strong><span id="res-dist"></span> m</strong><span id="res-total-pts"></span></div>
         <div class="line"><span id="res-rank"></span><span id="res-total-accum"></span></div>
         <details><summary>内訳</summary>
+            <div class="line">ジャスト <span id="stat-just"></span>身代わり <span id="stat-saves"></span></div>
             <div class="line">改札 <span id="res-gates"></span>最大コンボ <span id="stat-combo"></span></div>
             <div class="line">撃退 <span id="stat-perfect"></span>時間 <span id="stat-time"></span></div>
             <div class="line">距離 <span id="res-dist-pts"></span>ボーナス <span id="res-bonus-pts"></span></div>
         </details>
         <p id="unlock-banner" class="hidden"></p>
+        <div id="next-goal">
+            <div class="line"><span id="goal-label"></span><span id="goal-left"></span></div>
+            <div class="track"><div id="goal-progress"></div></div>
+        </div>
         <button class="primary" id="btn-retry">もう一度</button>
         <button id="btn-to-title">タイトルへ</button>
     </section>
 </div>
 
+<script src="./game-music.js"></script>
 <script>
 /**
  * 『絶対に残業させないマン 〜無限の定時退社ダッシュ〜』 Endless & Boss Chase Edition
@@ -124,12 +153,7 @@ class SoundEngine {
         this.bgmTimer = null;
         this.bgmStep = 0;
         this.bgmMode = 'stop'; // 'stop' | 'normal' | 'rush' | 'fever'
-        this.bgmAudio = new Audio();
-        this.bgmAudio.preload = 'auto';
-        this.bgmAudio.loop = true;
-        this.bgmAudio.addEventListener('error', () => this._startSynthBGM());
-        this.bgmAudio.src = './audio/Boardroom_Getaway_loop.mp3';
-        this.bgmPlayback = null;
+        this.music = new GameMusic(() => this._startSynthBGM());
     }
 
     init() {
@@ -144,7 +168,7 @@ class SoundEngine {
     }
 
     resume() {
-        if (this.ctx && this.ctx.state === 'suspended') {
+        if (this.ctx && ['suspended', 'interrupted'].includes(this.ctx.state)) {
             this.ctx.resume();
         }
     }
@@ -159,32 +183,16 @@ class SoundEngine {
     }
 
     startBGM(mode = 'normal') {
-        const modeChanged = mode !== this.bgmMode;
         this.bgmMode = mode;
         if (this.muted) return;
-        if (this.bgmAudio.error) {
-            this._startSynthBGM(modeChanged);
-            return;
-        }
-        // エリアや有給モードの切り替えでも、MP3は同じ位置から流し続ける。
-        if (this.bgmPlayback || !this.bgmAudio.paused) return;
-        const playback = this.bgmAudio.play();
-        this.bgmPlayback = playback;
-        playback.then(() => {
-            if (this.bgmPlayback !== playback) return;
-            this.bgmPlayback = null;
-            this._stopSynthBGM();
-        }, () => {
-            if (this.bgmPlayback !== playback) return;
-            this.bgmPlayback = null;
-            this._startSynthBGM();
-        });
+        this.resume();
+        this._stopSynthBGM();
+        this.music.play(this.ctx, currentDay);
     }
 
-    _startSynthBGM(restart = false) {
+    _startSynthBGM() {
         if (this.muted || !this.ctx || this.bgmMode === 'stop') return;
-        if (this.bgmTimer !== null && !restart) return;
-        this._stopSynthBGM();
+        if (this.bgmTimer !== null) return;
         const tempoMs = this.bgmMode === 'fever' ? 102 : this.bgmMode === 'rush' ? 116 : 134;
         this.bgmTimer = setInterval(() => {
             if (this.muted || !this.ctx || gameState !== STATE.PLAYING) return;
@@ -198,19 +206,16 @@ class SoundEngine {
         this.bgmTimer = null;
     }
 
-    _pauseBGM() {
-        this.bgmPlayback = null;
-        this.bgmAudio.pause();
+    _pauseBGM(rewind = false) {
+        this.music.pause(rewind);
+        paintLyric();
         this._stopSynthBGM();
     }
 
     stopBGM(rewind = false) {
-        this._pauseBGM();
+        this._pauseBGM(rewind);
         this.bgmMode = 'stop';
-        if (rewind) {
-            this.bgmAudio.currentTime = 0;
-            this.bgmStep = 0;
-        }
+        if (rewind) this.bgmStep = 0;
     }
 
     _playBGMStep() {
@@ -621,7 +626,8 @@ const OVERTIME_EXCUSES = [
 // 3. セーブデータ＆状態変数
 // ==========================================
 let selectedDifficulty = 1;
-let rearView = localStorage.getItem('no_overtime_view') === 'rear';
+const savedView = localStorage.getItem('no_overtime_view');
+let rearView = savedView ? savedView === 'rear' : window.innerHeight > window.innerWidth;
 
 function recordKey() {
     return rearView ? 'rear-' + selectedDifficulty : selectedDifficulty;
@@ -712,8 +718,9 @@ let confetti = [];
 let spawnTimer = 2.4;
 let patternQueue = [];
 
+let controlInset = 0;
 function getGroundY() {
-    const bottomSpace = Math.max(window.innerHeight * 0.21, window.innerHeight < 520 ? 90 : 118);
+    const bottomSpace = Math.max(window.innerHeight * 0.21, window.innerHeight < 520 ? 90 : 118, rearView ? 0 : controlInset);
     return H - bottomSpace / viewScale;
 }
 
@@ -736,12 +743,17 @@ function resizeCanvas() {
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
 
     const previousX = player.x;
+    if (gameState === STATE.PLAYING) measureControls();
     updatePlayerX();
     const shift = player.x - previousX;
     bossChaser.x += shift;
     for (const entries of [obstacles, items, particles, shockwaves, afterimages, popups]) {
         for (const entry of entries) entry.x += shift;
     }
+    if (rearView && gameState !== STATE.TITLE) {
+        for (const coin of laneRun.coins) coin.x += shift;
+    }
+    if (gameState === STATE.PAUSED || gameState === STATE.RESULT) draw();
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
@@ -761,7 +773,7 @@ function updateTitleMeta() {
     document.body.classList.toggle('rear', rearView);
     document.getElementById('lane-guide').hidden = !rearView;
     document.getElementById('side-guide').hidden = rearView;
-    document.querySelector('#btn-guard kbd').textContent = rearView ? 'Shift' : '→';
+    document.getElementById('btn-guard').setAttribute('aria-keyshortcuts', rearView ? 'Shift' : 'ArrowRight Shift');
     for (const button of document.querySelectorAll('[data-view]')) {
         button.setAttribute('aria-pressed', (button.dataset.view === 'rear') === rearView);
     }
@@ -824,6 +836,7 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
 function triggerJump() {
     if (gameState !== STATE.PLAYING) return;
     if (player.jumpCount < 2) {
+        markDodge('jump');
         player.isSliding = false;
         player.slideTimer = 0;
         const isDouble = player.jumpCount === 1;
@@ -844,11 +857,12 @@ function startSlide() {
     if (gameState !== STATE.PLAYING) return;
     if (player.y > 0) player.vy = -880;
     if (!player.isSliding) {
+        markDodge('slide');
         sfx.playSlide();
         player.scaleX = 1.25;
         player.scaleY = 0.78;
         spawnDust(player.x, getGroundY(), '#94a3b8', 6);
-        player.slideTimer = 0.60;
+        player.slideTimer = 0.68;
     }
     player.isSliding = true;
 }
@@ -858,28 +872,30 @@ function stopSlide() {
     player.slideTimer = 0;
 }
 
-const GUARD_TAP_DURATION = 0.32;
+const GUARD_TAP_DURATION = 0.49;
 
 function perfectGuardWindow() {
-    return selectedForm === 'roll' ? 0.60 : 0.46;
+    return selectedForm === 'roll' ? 0.60 : GUARD_TAP_DURATION;
 }
 
 function setGuard(active) {
     active = active && gameState === STATE.PLAYING;
     if (active && (!player.isGuarding || player.guardReleasePending)) {
-        player.guardStartTime = gameTime;
+        player.guardStartTime = playTime;
+        guardFX.start = playTime;
         // 背後の書類だけ、予告が出ている間の入力を一発分受け付ける。
         if (bossChaser.throwWindup > 0) bossChaser.throwGuardQueued = true;
         const paper = activeBossPaper();
         if (paper) paper.guardQueued = true;
     }
     player.guardReleasePending = false;
+    if (player.isGuarding && !active) guardFX.end = playTime;
     player.isGuarding = active;
     btnGuard.classList.toggle('pressed', active);
 }
 
 function releaseGuard() {
-    if (player.isGuarding && gameTime - player.guardStartTime < GUARD_TAP_DURATION) {
+    if (player.isGuarding && playTime - player.guardStartTime < GUARD_TAP_DURATION) {
         player.guardReleasePending = true;
     } else {
         setGuard(false);
@@ -889,10 +905,12 @@ function releaseGuard() {
 function togglePause() {
     if (gameState === STATE.PLAYING) {
         gameState = STATE.PAUSED;
-        laneRun.touch = null;
-        setGuard(false);
+
+        clearInputs();
+        releaseGuard();
         slideHeld = false;
-        stopSlide();
+        btnSlide.classList.remove('pressed');
+        btnJump.classList.remove('pressed');
         sfx.stopBGM();
         document.getElementById('pause-screen').classList.remove('hidden');
     } else if (gameState === STATE.PAUSED) {
@@ -904,85 +922,14 @@ function togglePause() {
     }
 }
 
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && gameState === STATE.PLAYING) togglePause();
+});
+
 const btnJump = document.getElementById('btn-jump');
-btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); btnJump.classList.add('pressed'); triggerJump(); }, { passive: false });
-btnJump.addEventListener('touchend', () => btnJump.classList.remove('pressed'));
-btnJump.addEventListener('mousedown', () => { btnJump.classList.add('pressed'); triggerJump(); });
-btnJump.addEventListener('mouseup', () => btnJump.classList.remove('pressed'));
-
 const btnSlide = document.getElementById('btn-slide');
-let slideHeld = false;
-btnSlide.addEventListener('touchstart', (e) => { e.preventDefault(); slideHeld = true; btnSlide.classList.add('pressed'); startSlide(); }, { passive: false });
-btnSlide.addEventListener('touchend', () => { slideHeld = false; btnSlide.classList.remove('pressed'); });
-btnSlide.addEventListener('touchcancel', () => { slideHeld = false; btnSlide.classList.remove('pressed'); stopSlide(); });
-btnSlide.addEventListener('mousedown', () => { slideHeld = true; btnSlide.classList.add('pressed'); startSlide(); });
-window.addEventListener('mouseup', () => {
-    if (slideHeld) {
-        slideHeld = false;
-        btnSlide.classList.remove('pressed');
-    }
-    releaseGuard();
-});
-
 const btnGuard = document.getElementById('btn-guard');
-btnGuard.addEventListener('touchstart', (e) => { e.preventDefault(); setGuard(true); }, { passive: false });
-btnGuard.addEventListener('touchend', releaseGuard);
-btnGuard.addEventListener('touchcancel', () => setGuard(false));
-btnGuard.addEventListener('mousedown', () => setGuard(true));
-
-let touchStartY = 0;
-let canvasHoldingGuard = false;
-
-canvas.addEventListener('touchstart', (e) => {
-    if (gameState !== STATE.PLAYING) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    if (rearView) {
-        laneRun.startSwipe(t);
-        return;
-    }
-    touchStartY = t.clientY;
-    if (t.clientX > canvas.clientWidth * 0.55) {
-        canvasHoldingGuard = true;
-        setGuard(true);
-    }
-}, { passive: false });
-
-canvas.addEventListener('touchmove', (e) => {
-    if (gameState !== STATE.PLAYING) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    if (rearView) {
-        laneRun.moveSwipe(t);
-        return;
-    }
-    const dy = t.clientY - touchStartY;
-    if (dy < -26) {
-        if (canvasHoldingGuard) { canvasHoldingGuard = false; setGuard(false); }
-        triggerJump();
-        touchStartY = t.clientY;
-    } else if (dy > 26) {
-        if (canvasHoldingGuard) { canvasHoldingGuard = false; setGuard(false); }
-        startSlide();
-        touchStartY = t.clientY;
-    }
-}, { passive: false });
-
-canvas.addEventListener('touchcancel', () => {
-    laneRun.touch = null;
-    if (canvasHoldingGuard) releaseGuard();
-    canvasHoldingGuard = false;
-});
-canvas.addEventListener('touchend', (e) => {
-    if (rearView) {
-        laneRun.endSwipe(e.changedTouches[0]);
-        return;
-    }
-    if (canvasHoldingGuard) {
-        canvasHoldingGuard = false;
-        releaseGuard();
-    }
-});
+let slideHeld = false;
 
 window.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
@@ -991,7 +938,7 @@ window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
     }
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
         if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
             togglePause();
             return;
@@ -1005,32 +952,14 @@ window.addEventListener('keydown', (e) => {
     }
     if (gameState !== STATE.PLAYING) return;
 
-    if (rearView && ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) {
+    const action = keyAction(e.code);
+    if (action) {
         e.preventDefault();
-        if (!e.repeat) laneRun.change(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
-        return;
-    }
-    if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') {
-        if (!e.repeat) triggerJump();
-    }
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        slideHeld = true;
-        startSlide();
-    }
-    if (e.code === 'ArrowRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyD') {
-        setGuard(true);
+        if (!e.repeat) pressControl(e.code, action);
     }
 });
 
-window.addEventListener('keyup', (e) => {
-    if (rearView && (e.code === 'ArrowRight' || e.code === 'KeyD')) return;
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        slideHeld = false;
-    }
-    if (e.code === 'ArrowRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyD') {
-        releaseGuard();
-    }
-});
+window.addEventListener('keyup', e => releaseControl(e.code, false));
 
 // ==========================================
 // 6. ゲーム開始・進行ロジック
@@ -1110,7 +1039,9 @@ function startGame() {
     ];
     spawnTimer = rearView ? .75 : 2.4;
     laneRun.reset();
-    canvasHoldingGuard = false;
+    resetRunFeedback();
+    guardFX.start = guardFX.end = guardFX.impact = -5;
+    clearInputs();
 
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('result-screen').classList.add('hidden');
@@ -1123,6 +1054,7 @@ function startGame() {
     setBossReaction('');
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('controls').classList.remove('hidden');
+    measureControls();
 
     gameState = STATE.PLAYING;
     sfx.startBGM('normal');
@@ -1131,6 +1063,8 @@ function startGame() {
 
 function goToTitle() {
     gameState = STATE.TITLE;
+    office.hide();
+    clearInputs();
     setGuard(false);
     sfx.stopBGM(true);
     renderFormSelector();
@@ -1148,6 +1082,29 @@ document.getElementById('btn-pause').addEventListener('click', togglePause);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
 document.getElementById('btn-pause-retry').addEventListener('click', startGame);
 document.getElementById('btn-pause-title').addEventListener('click', goToTitle);
+
+const lyricsButton = document.getElementById('btn-lyrics');
+lyricsButton.setAttribute('aria-pressed', sfx.music.showLyrics);
+lyricsButton.addEventListener('click', () => {
+    sfx.music.showLyrics = !sfx.music.showLyrics;
+    lyricsButton.setAttribute('aria-pressed', sfx.music.showLyrics);
+    localStorage.setItem('no_overtime_lyrics', sfx.music.showLyrics ? 'on' : 'off');
+});
+
+const musicButtons = document.querySelectorAll('#bgm-selector button');
+function updateMusicButtons() {
+    for (const button of musicButtons) {
+        button.setAttribute('aria-pressed', button.dataset.bgm === sfx.music.mode);
+    }
+}
+for (const button of musicButtons) {
+    button.addEventListener('click', () => {
+        sfx.music.mode = button.dataset.bgm;
+        localStorage.setItem('no_overtime_bgm', sfx.music.mode);
+        updateMusicButtons();
+    });
+}
+updateMusicButtons();
 
 document.getElementById('btn-mute').addEventListener('click', () => {
     sfx.init();
@@ -1228,13 +1185,11 @@ function addCombo(basePts, popupX, popupY, label, color, size = 15) {
 
     const wrap = document.getElementById('hud-combo-wrap');
     if (combo >= 2) {
-        wrap.classList.remove('hidden');
+        wrap.classList.remove('hidden', 'fading');
         wrap.classList.toggle('streak', streak);
         const cEl = document.getElementById('hud-combo');
         cEl.textContent = `${combo} COMBO`;
-        cEl.classList.remove('combo-pop');
-        void cEl.offsetWidth;
-        cEl.classList.add('combo-pop');
+        if (motionOK.matches) wrap.animate([{scale: '.85'}, {scale: '1.15', offset: .38}, {scale: '1'}], {duration: 240});
         document.getElementById('hud-combo-mult').textContent = `×${mult.toFixed(1)}`;
     }
 }
@@ -1242,7 +1197,7 @@ function addCombo(basePts, popupX, popupY, label, color, size = 15) {
 function resetCombo() {
     combo = 0;
     const wrap = document.getElementById('hud-combo-wrap');
-    wrap.classList.add('hidden');
+    wrap.classList.add('fading');
 }
 
 function addFever(amount) {
@@ -1613,7 +1568,7 @@ function update(dt) {
         spawnConfetti(40);
         const arrival = currentDay === 2 ? '課長が合流' : currentDay === 3 ? '専務が合流' : '改札通過';
         showZoneCutIn(`DAY ${currentDay}　${arrival}`, false);
-        if (feverTimer <= 0) sfx.startBGM('normal');
+        sfx.startBGM(feverTimer > 0 ? 'fever' : 'normal');
     }
 
     // 4. ゾーン遷移チェック（300mサイクル内で 0-100 / 100-200 / 200-300）
@@ -1683,7 +1638,7 @@ function update(dt) {
         player.slideTimer = Math.max(0, player.slideTimer - dt);
         if (!slideHeld && player.slideTimer === 0) stopSlide();
     }
-    if (player.guardReleasePending && gameTime - player.guardStartTime >= GUARD_TAP_DURATION) {
+    if (player.guardReleasePending && playTime - player.guardStartTime >= GUARD_TAP_DURATION) {
         setGuard(false);
     }
     if (player.isSliding && player.y === 0 && Math.random() < 0.3) {
@@ -1802,15 +1757,24 @@ function update(dt) {
 
         const crossing = pRight > oLeft && pLeft < oRight;
         const inLane = !rearView || ob.lanes.includes(laneRun.target);
-        const isOverlap = crossing && inLane && pBottom > oTop && pTop < oBottom;
+        // 踏み切り直後、足が上がるまでの数フレームだけ低い障害物に猶予を持たせる。
+        const takingOff = ob.justAction === 'jump' && player.vy > 0 && player.y > 0;
+        const isOverlap = crossing && inLane && !takingOff && pBottom > oTop && pTop < oBottom;
 
         // 背後視点では、手前の端をかわせば直後のレーン移動も安全。
         const passedPlayer = ob.fromBoss ? oLeft > pRight : oRight < pLeft;
+        if (crossing && !ob.cleared && ob.justAction && !isOverlap) {
+            ob.justClear = inLane ? (ob.justAction === 'jump' ? player.y > 0 : ob.justAction === 'slide' && player.isSliding)
+                : ob.justAction === 'lane';
+        }
         if (!ob.cleared && (passedPlayer || (rearView && crossing && !isOverlap))) {
             ob.cleared = true;
+            const just = ob.justClear && feverTimer <= 0 && !ob.feverProtected && player.invulnTimer <= 0;
+            if (just) punchPass();
             addFever(14);
             bossChaser.x = Math.max(bossChaser.minX, bossChaser.x - 10);
-            addCombo(100, player.x, pTop - 24, '', '#fff6df', 14);
+            if (just) addCombo(200, player.x, pTop - 24, 'ジャスト', '#79ffdc', 17);
+            else addCombo(100, player.x, pTop - 24, '', '#fff6df', 14);
         }
 
         if (isOverlap && !ob.cleared) {
@@ -1828,11 +1792,13 @@ function update(dt) {
                 spawnShockwave(ob.x, (oTop + oBottom) / 2, '#ec4899', 64);
                 addCombo(250, ob.x, oTop - 10, '', '#ec4899', 16);
             } else if (ob.deflectable && (player.isGuarding || ob.guardQueued)) {
-                const isPerfect = ob.guardQueued || (gameTime - player.guardStartTime) <= perfectWindow;
+                guardFX.impact = playTime;
+                const isPerfect = ob.guardQueued || (playTime - player.guardStartTime) <= perfectWindow;
                 ob.smashed = true;
                 if (isPerfect) {
                     // ジャスト反射！背後の部長めがけて一直線に撃ち返す！
                     perfectDeflectCount++;
+                    punchPass();
                     ob.reflectedToBoss = true;
                     ob.vx = -760;
                     ob.vy = -80;
@@ -1856,6 +1822,8 @@ function update(dt) {
                     spawnShockwave(ob.x, (oTop + oBottom) / 2, '#10b981', 60);
                     addCombo(300, ob.x, oTop - 14, 'ガード', '#10b981', 16);
                 }
+            } else if (player.invulnTimer <= 0 && pass.punches === 3) {
+                spendPass(ob, pBottom);
             } else if (player.invulnTimer <= 0) {
                 // 被弾：転んで上司が一気に距離を詰めてくる！
                 ob.smashed = true;
@@ -1937,31 +1905,13 @@ function spawnConfetti(count = 60) {
 }
 
 function updateHUD() {
+    updateRunFeedback();
     const cfg = DIFFICULTIES[selectedDifficulty];
     const distInt = Math.floor(distance);
     const lapDist = distance % LAP_DISTANCE;
     const toGate = Math.max(0, Math.ceil(LAP_DISTANCE - lapDist));
 
-    const distEl = document.getElementById('hud-dist');
-    if (distEl.dataset.meters !== String(distInt)) {
-        distEl.dataset.meters = distInt;
-        distEl.innerHTML = `${distInt.toLocaleString()} <span>m</span>`;
-    }
-    document.getElementById('hud-progress').style.width = `${Math.min(100, (lapDist / LAP_DISTANCE) * 100)}%`;
-    document.getElementById('hud-next-gate').textContent = `改札まで ${toGate}m`;
-
-    const zone = lapDist < 100 ? 'オフィス' : lapDist < 200 ? '廊下' : '駅前';
-    document.getElementById('hud-zone').textContent = `DAY ${currentDay}　${zone}`;
-    const curPts = Math.round((distInt * 10 + bonusScore) * cfg.scoreMult);
-    document.getElementById('hud-score').textContent = `${curPts.toLocaleString()} pts`;
-
-    let heartStr = '';
-    for (let i = 0; i < maxHearts; i++) heartStr += i < hearts ? '♥' : '♡';
-    document.getElementById('hud-hearts').textContent = heartStr;
-
-    const fPct = feverTimer > 0 ? Math.round((feverTimer / 6.2) * 100) : Math.round(feverGauge);
-    document.getElementById('hud-fever-bar').style.width = `${fPct}%`;
-    document.getElementById('fever-label').textContent = feverTimer > 0 ? '無敵' : '有給';
+    paintStatus(distInt, lapDist, toGate, cfg);
 
     const incoming = activeBossPaper();
     const targeted = incoming && (!rearView || incoming.lanes.includes(laneRun.target));
@@ -1972,9 +1922,7 @@ function updateHUD() {
     const gapPx = Math.max(0, player.x - bossChaser.x - 30);
     const gapMeters = Math.max(0.1, gapPx / 26);
     const dangerPct = Math.max(8, Math.min(100, (1 - gapPx / 155) * 100));
-    document.getElementById('hud-boss-bar').style.width = `${dangerPct}%`;
-    document.getElementById('hud-boss-dist').textContent = `${gapMeters.toFixed(1)}m`;
-
+    paintChase(gapMeters, dangerPct, gapPx);
     if (gapPx >= 82) bossChaser.wasClose = false;
     if (feverTimer <= 0 && bossChaser.stunTimer <= 0 && gapPx < 62 && !bossChaser.wasClose) {
         bossChaser.wasClose = true;
@@ -1984,6 +1932,8 @@ function updateHUD() {
         setBossReaction('paper');
     } else if (feverTimer <= 4.28 && feverTimer > 2.85) {
         setBossReaction('stamp');
+    } else if (pass.usedAt + 1.45 > playTime) {
+        setBossReaction('decoy');
     } else if (bossChaser.stunTimer > 0.45) {
         setBossReaction('hit');
     } else if (feverTimer <= 0 && gapPx < 82 && bossChaser.reactionTime > 0) {
@@ -1991,7 +1941,7 @@ function updateHUD() {
     } else if (bossChaser.chairTime > 6.25 && feverTimer <= 0) {
         setBossReaction('chair');
     } else {
-        setBossReaction('');
+        setBossReaction(bossChaser.shoutTimer > 4.4 && !bossChaser.throwWindup && feverTimer <= 0 ? 'talk' : '');
     }
 }
 
@@ -1999,7 +1949,16 @@ function setBossReaction(mood) {
     if (bossReaction.dataset.mood === mood) return;
     bossReaction.dataset.mood = mood;
     bossReaction.hidden = !mood;
-    if (mood === 'paper') {
+    if (!mood) return;
+    if (mood && motionOK.matches) {
+        bossReaction.getAnimations().forEach(a => a.cancel());
+        bossReaction.animate([{opacity:0, translate:'-20px'}, {opacity:1, translate:'0'}], { duration:165 });
+    }
+    if (mood === 'talk') {
+        bossReactionText.textContent = bossChaser.shoutText;
+    } else if (mood === 'decoy') {
+        bossReactionText.textContent = '社員証だけ帰社。';
+    } else if (mood === 'paper') {
         bossReactionText.textContent = '前が見えん！';
     } else if (mood === 'stamp') {
         bossReactionText.textContent = '押しちゃった。';
@@ -2015,6 +1974,7 @@ function setBossReaction(mood) {
 }
 
 function showResult() {
+    clearInputs();
     gameState = STATE.RESULT;
     setGuard(false);
     document.getElementById('hud').classList.add('hidden');
@@ -2078,19 +2038,23 @@ function showResult() {
     document.getElementById('res-total-pts').textContent = `${totalRunPts.toLocaleString()} pts`;
     document.getElementById('res-rank').textContent = `ランク ${rank}`;
     document.getElementById('res-total-accum').textContent = `累計 ${totalAccumulatedPts.toLocaleString()} pts`;
+    showRunGoals(newlyUnlocked);
 }
 
 // ==========================================
 // 10. Canvas リッチ描画レンダラー
 // ==========================================
 function draw() {
+    const shake = motionOK.matches ? Math.min(screenShake, 7) : 0;
+    const dx = (Math.random() - .5) * shake, dy = (Math.random() - .5) * shake;
+    ctx.clearRect(0, 0, W, H);
     ctx.save();
-    if (screenShake > 0) {
-        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    if (shake) ctx.translate(dx,dy);
+    if (rearView) laneRun.draw(dx,dy);
+    else {
+        office.hide();
+        drawSideView();
     }
-
-    if (rearView) laneRun.draw();
-    else drawSideView();
     drawOverlayEffects();
     ctx.restore();
 }
@@ -2125,6 +2089,7 @@ function drawSideView() {
 
     // 3. 床
     drawFloor(groundY, worldScroll, lapDist);
+    drawBestLine(groundY);
 
     // 4. 残像
     if (characterSheetReady(employeeSheet)) {
@@ -2149,6 +2114,7 @@ function drawSideView() {
 
     // 8. 主人公
     drawPlayer(player.x, groundY - player.y, groundY);
+    drawDecoy(player.x, groundY - player.y - 39, chaserX, groundY - 65, 1);
 
     // 9. 衝撃波リング
     shockwaves.forEach(sw => {
@@ -2232,32 +2198,25 @@ function drawOverlayEffects() {
 }
 
 const OBSTACLE_CUES = {
-    jump: { text: '↑ ジャンプ', color: '#0369a1', readyIn: 0.34 },
-    slide: { text: '↓ スライド', color: '#4338ca', readyIn: 0.50 },
+    jump: { text: '↑ ジャンプ', color: '#0369a1', readyIn: 0.39 },
+    slide: { text: '↓ スライド', color: '#4338ca', readyIn: 0.41 },
     guard: { text: '→ ガード', color: '#92400e', readyIn: 0.43 }
 };
 
 function drawObstacleCue(groundY) {
-    const leadTime = 1.45;
-    let next = null;
-    let seconds = leadTime;
-    for (const ob of obstacles) {
-        if (ob.smashed || ob.cleared || ob.feverProtected || ob.vx >= 0) continue;
-        const contactX = player.x + 14 + ob.w / 2 - 6;
-        const eta = (ob.x - contactX) / -ob.vx;
-        if (eta >= 0 && eta < seconds) {
-            next = ob;
-            seconds = eta;
-        }
-    }
-    if (!next) return;
-
-    const cue = OBSTACLE_CUES[next.deflectable ? 'guard' : next.yOffset > 0 ? 'slide' : 'jump'];
+    const threat = nextThreat();
+    if (!threat) return;
+    const { ob: next, eta: seconds, cue, leadTime } = threat;
     const ready = seconds <= cue.readyIn;
-    const x = Math.min(W - 57, Math.max(player.x + 74, next.x));
+    let x = Math.min(W - 57, Math.max(player.x + 74, next.x));
     // アイテムが画面に入る前から予告の高さを揃える。
     const clearance = next.hasCoffee ? 202 : next.kind === 'gossip' ? 112 : 92;
-    const y = groundY - Math.max(clearance, next.yOffset + next.h + 32);
+    let y = groundY - Math.max(clearance, next.yOffset + next.h + 32);
+    if (y < cueFloor) {
+        // In landscape reserve the space beside the combo for an early warning.
+        x = W - 63;
+        y = Math.max(83 / viewScale, y);
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = cue.color;
@@ -2289,7 +2248,7 @@ function drawBossThrowCue(groundY) {
     const queued = paper ? paper.guardQueued : bossChaser.throwGuardQueued;
     const x = rearView ? W / 2 : Math.max(79, Math.min(W - 79, player.x - 62));
     ctx.save();
-    ctx.translate(x, rearView ? H * .37 : groundY - 174);
+    ctx.translate(x, Math.max(cueFloor + 6, rearView ? H * .37 : groundY - 174));
     ctx.fillStyle = '#63274c';
     ctx.strokeStyle = queued ? '#fef08a' : '#28152b';
     ctx.lineWidth = queued ? 3 : 2;
@@ -2511,6 +2470,12 @@ const OFFICE_PROPS = {
     gate: { cell: 3, crop: [34, 20, 311, 339], w: 207, h: 226 }
 };
 const officePropsSheet = loadCharacterSheet('./models/office_props.png');
+const pickupSheet = loadCharacterSheet('./models/pickups.webp');
+function drawPickupModel(index,size) {
+    const cell=pickupSheet.naturalWidth/2;
+    ctx.imageSmoothingQuality='medium';
+    ctx.drawImage(pickupSheet,index%2*cell,Math.floor(index/2)*cell,cell,cell,-size/2,-size/2,size,size);
+}
 const additionalPropsSheet = loadCharacterSheet('./models/additional_props.png');
 const ADDITIONAL_PROPS = {
     overtime_sign: { cell: 0, crop: [33, 123, 318, 138], w: 86, h: 37 },
@@ -2604,31 +2569,44 @@ function pickupY(item, groundY) {
 function drawItem(item, groundY) {
     if (item.x > W + 38 || item.x < -38) return;
     const energy = item.kind === 'energy';
-    const accent = energy ? '#ffbc17' : '#16e6a0';
     const pulse = Math.sin(gameTime * 6);
     ctx.save();
     ctx.translate(item.x, pickupY(item, groundY));
-    ctx.fillStyle = energy ? '#fff2b1' : '#dcfff3';
-    ctx.strokeStyle = '#162034';
-    ctx.lineWidth = 2.5;
+    const rim = energy ? '#ffca44' : '#44f5bb';
+    const flare = energy ? '#ffac239c' : '#43ffbcab';
+    lightPool(0,0,38+pulse,38+pulse,flare);
+    const lens=ctx.createLinearGradient(0,-26,0,26);
+    lens.addColorStop(0,energy?'#744219cf':'#15564acd');
+    lens.addColorStop(.55,'#101929bd');
+    lens.addColorStop(1,energy?'#eda038be':'#2ac798a6');
     ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.arc(0,0,25,0,2*Math.PI);
+    ctx.fillStyle=lens;
     ctx.fill();
+    ctx.lineWidth=2;
+    ctx.strokeStyle=rim;
     ctx.stroke();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 23, 0, Math.PI * 2);
+    ctx.arc(0,0,23,-2.8,-1.14);
+    ctx.strokeStyle='#fff9df';
+    ctx.lineWidth=1.2;
     ctx.stroke();
-
-    const pickup = ADDITIONAL_PROPS[item.kind];
-    if (characterSheetReady(additionalPropsSheet)) {
+    const pickup=ADDITIONAL_PROPS[item.kind];
+    if (characterSheetReady(pickupSheet)) {
+        ctx.save();
+        ctx.rotate(-.085+.036*pulse);
+        ctx.shadowBlur=4;
+        ctx.shadowOffsetY=2;
+        ctx.shadowColor='#0e0a14b3';
+        drawPickupModel(energy?2:3,energy?44:43);
+        ctx.restore();
+    } else if (characterSheetReady(additionalPropsSheet)) {
         drawProp(additionalPropsSheet, pickup, -pickup.w / 2, -pickup.h / 2);
     } else {
-        ctx.fillStyle = '#162034';
-        ctx.font = 'bold 24px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(energy ? '⚡' : '+', 0, 8);
+        ctx.fillStyle='#fff';
+        ctx.font='bold 20px sans-serif';
+        ctx.textAlign='center';
+        ctx.fillText(energy?'速':'+',0,7);
     }
     for (const side of [-1, 1]) {
         ctx.save();
@@ -2708,6 +2686,18 @@ function drawObstacle(ob, groundY) {
         return;
     }
 
+    if (ob.kind === 'phone' && characterSheetReady(pickupSheet)) {
+        const pulse = .5 + .5*Math.sin(gameTime*13);
+        ctx.translate(Math.sin(gameTime*42)*.83,0);
+        if (!ob.smashed) {
+            lightPool(0,0,31,39,'#ff331d99');
+            ctx.shadowColor='#ff4124';
+            ctx.shadowBlur=8+4*pulse;
+        }
+        drawPickupModel(1,58);
+        ctx.restore();
+        return;
+    }
     const prop = OFFICE_PROPS[ob.kind];
     if (prop && characterSheetReady(officePropsSheet)) {
         if (ob.deflectable && !ob.smashed) {
@@ -2844,7 +2834,7 @@ function drawGossipCaption(y) {
 const CHARACTER_CELL = 256;
 const CHARACTER_COLUMNS = 6;
 const RUN_FRAME_COUNT = 12;
-const PLAYER_POSE = { jumpUp: 12, jumpDown: 13, slide: 14, guard: 15 };
+const PLAYER_POSE = { jumpUp: 24, jumpDown: 25, slide: 26, guard: 27 };
 const BOSS_POSE = { jumpUp: 36, jumpDown: 37, slide: 38, windup: 39, release: 40 };
 
 function loadCharacterSheet(file) {
@@ -2853,29 +2843,30 @@ function loadCharacterSheet(file) {
     return image;
 }
 
-const employeeSheet = loadCharacterSheet('./models/employee_sprites.png');
-const chairRider = loadCharacterSheet('./models/chair_rider.png');
-const copierRider = loadCharacterSheet('./models/copier_rider.png');
+const employeeSheet = loadCharacterSheet('./models/employee_sprites.webp');
+const chairRider = loadCharacterSheet('./models/chair_rider.webp');
+const copierRider = loadCharacterSheet('./models/copier_rider.webp');
 const bossSheet = loadCharacterSheet('./models/boss_sprites.png');
 
 function characterSheetReady(sheet) {
     return sheet.complete && sheet.naturalWidth > 0;
 }
 
-function runFrame(phase) {
+function runFrame(phase, count = RUN_FRAME_COUNT) {
     const progress = phase / (2 * Math.PI);
-    return Math.floor((progress - Math.floor(progress)) * RUN_FRAME_COUNT);
+    return Math.floor((progress - Math.floor(progress)) * count);
 }
 
 function drawCharacterFrame(sheet, frame, size) {
-    const sx = (frame % CHARACTER_COLUMNS) * CHARACTER_CELL;
-    const sy = Math.floor(frame / CHARACTER_COLUMNS) * CHARACTER_CELL;
+    const cell = sheet.naturalWidth / CHARACTER_COLUMNS;
+    const sx = (frame % CHARACTER_COLUMNS) * cell;
+    const sy = Math.floor(frame / CHARACTER_COLUMNS) * cell;
     // Blender側のアトラスで指定した足元アンカー（下から0.265m）。
     const anchorY = 0.5 + 0.96 / 2.45;
     ctx.save();
-    ctx.shadowColor = 'rgba(255,245,209,.85)';
-    ctx.shadowBlur = Math.min(6, 2.2 * canvas.width / W);
-    ctx.drawImage(sheet, sx, sy, CHARACTER_CELL, CHARACTER_CELL,
+    ctx.shadowColor = rearView ? '#ffbd671f' : 'rgba(255,245,209,.85)';
+    ctx.shadowBlur = office.quality ? Math.min(5, 1.4 * canvas.width / W) : 0;
+    ctx.drawImage(sheet, sx, sy, cell, cell,
         -size / 2, -size * anchorY, size, size);
     ctx.restore();
 }
@@ -2883,7 +2874,8 @@ function drawCharacterFrame(sheet, frame, size) {
 // Eight views of each posed rig, ordered in 45 degree steps.
 function drawRider(sheet, angle, size) {
     const frame = (Math.round(angle) % 8 + 8) % 8;
-    ctx.drawImage(sheet, frame % 4 * 320, Math.floor(frame / 4) * 320, 320, 320,
+    const cell = sheet.naturalWidth / 4;
+    ctx.drawImage(sheet, frame % 4 * cell, Math.floor(frame / 4) * cell, cell, cell,
         -size / 2, -size * .91, size, size);
 }
 
@@ -2893,29 +2885,46 @@ function drawRocketChair(stunned, sliding) {
     const direction = rearView ? 0 : 5;
     ctx.save();
     if (sliding) ctx.scale(1.12, .53);
-    const shake = Math.sin(playTime * 34);
-    ctx.rotate(shake * .023);
+    const motor = getDaySpeedMult() * (boostTimer > 0 ? 1.2 : 1);
+    const shake = motionOK.matches ? Math.sin(distance * 3.15) * Math.min(1.25, motor) : 0;
+    ctx.rotate(shake * .013);
+    ctx.translate(0,shake*.83);
     if (!stunned) {
         // Flickering twin exhausts at the two nozzle positions.
         for (const side of [-1, 1]) {
             if (!rearView && side === 1) continue;
             ctx.save();
-            ctx.translate(rearView ? side * 23 : -29, rearView ? -27 : -30);
-            ctx.rotate(rearView ? -side * .14 : 1.3);
-            for (const [width, length, color] of [[8, 39, '#ff5c1b'], [5, 30, '#ffca25'], [3, 20, '#fffde4']]) {
-                const end = length * (.84 + shake * .16);
-                ctx.beginPath();
-                ctx.moveTo(-width, 0);
-                ctx.quadraticCurveTo(-width, end * .5, 0, end);
-                ctx.quadraticCurveTo(width, end * .5, width, 0);
-                ctx.fillStyle = color;
-                ctx.fill();
-            }
+            ctx.translate(rearView ? (side === -1 ? -14 : 25) : -30, rearView ? (side===-1 ? -25 : -27) : -30);
+            rocketGlow(shake,side);
+            ctx.rotate(rearView ? -side * .063 : 1.3);
+            const length = 30 + shake * 3;
+            const fire = ctx.createLinearGradient(0,0,0,length);
+            fire.addColorStop(0,'#fffbd5');
+            fire.addColorStop(.32,'#ffe650');
+            fire.addColorStop(.67,'#ff8a0fb3');
+            fire.addColorStop(1,'#ff520000');
+            ctx.fillStyle = fire;
+            ctx.beginPath();
+            ctx.moveTo(-4,0);
+            ctx.quadraticCurveTo(-3,length*.64,0,length);
+            ctx.quadraticCurveTo(3,length*.6,4,0);
+            ctx.fill();
             ctx.restore();
         }
     }
     const turn = t < .48 ? Math.floor(t * 8 / .48) : 0;
     drawRider(chairRider, direction + turn + spin, 146);
+    if (!stunned && !turn) {
+        if (rearView) {
+            ctx.globalCompositeOperation = 'lighter';
+            for (const [x,y] of [[-14,-25],[25,-27]]) {
+                lightPool(x,y,12,12,'#ff8012b3');
+                lightPool(x,y,5.5,6,'#fff9c8');
+                lightPool(x,y+5,2.8,11,'#ffb72bde');
+            }
+            ctx.globalCompositeOperation = 'source-over';
+        } else lightPool(-30,-30,12,12,'#fff3adbb');
+    }
     if (stunned) {
         ctx.fillStyle = '#ffce39';
         ctx.font = 'bold 15px sans-serif';
@@ -2927,7 +2936,7 @@ function drawRocketChair(stunned, sliding) {
 function drawCopierRide() {
     ctx.save();
     ctx.rotate(.045 * Math.sin(playTime * 15));
-    drawRider(copierRider, rearView ? 0 : 5, 132);
+    drawRider(copierRider, rearView ? 0 : 5, rearView ? 144 : 132);
     // Print leave requests in a fan trailing the copier.
     for (let i = 0; i < 6; i++) {
         const age = ((6.2 - feverTimer) * 1.5 + i / 6) % 1;
@@ -2936,22 +2945,37 @@ function drawCopierRide() {
         ctx.globalAlpha = Math.min(1, (1 - age) * 3);
         const dx = rearView ? side * age * (56 + i * 6) : -19 - age * (82 + i * 8);
         const dy = rearView ? -27 + age * 92 : -24 - age * (60 + side * 38);
-        ctx.translate(dx, dy - Math.sin(age * Math.PI) * 20);
-        ctx.rotate(side * (.18 + age * 2.8));
-        ctx.fillStyle = '#fffdf4';
-        ctx.strokeStyle = '#583c45';
-        ctx.lineWidth = .8;
-        ctx.fillRect(-10, -13, 20, 26);
-        ctx.strokeRect(-10, -13, 20, 26);
-        ctx.fillStyle = '#292944';
-        ctx.font = 'bold 7px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('有給', 0, -4);
-        ctx.fillRect(-7, -1, 13, .6);
-        ctx.fillRect(-7, 2, 8, .6);
-        ctx.strokeStyle = '#e42c20';
+        const flutter=age*Math.PI*2+i*.78;
+        if (rearView) lightPool(dx,age*102+6,15,5,'#0b0c2b62');
+        ctx.translate(dx,dy-Math.sin(age*Math.PI)*20);
+        ctx.rotate(side*(.18+age*2.8));
+        ctx.scale(.95+.17*Math.cos(flutter),1+.09*Math.sin(flutter));
+        const paper=ctx.createLinearGradient(-12,-14,11,14);
+        paper.addColorStop(0,'#fffcf6');
+        paper.addColorStop(.33,'#ede6e1');
+        paper.addColorStop(.56,'#fffdfa');
+        paper.addColorStop(1,'#cfc4ba');
+        ctx.fillStyle=paper;
+        ctx.shadowColor='#261e315e';
+        ctx.shadowOffsetY=2;
+        ctx.shadowBlur=3;
         ctx.beginPath();
-        ctx.arc(4, 7, 3, 0, Math.PI * 2);
+        ctx.moveTo(-11,-14);
+        ctx.quadraticCurveTo(1,-14+Math.sin(flutter)*2,11,-13);
+        ctx.lineTo(11,13);
+        ctx.quadraticCurveTo(3,12+Math.cos(flutter)*3,-11,14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowColor='transparent';
+        ctx.fillStyle='#1e2031';
+        ctx.font='900 8px "Yu Gothic", Meiryo, sans-serif';
+        ctx.textAlign='center';
+        ctx.fillText('有給',0,-4);
+        for(let line=0;line<5;line++)ctx.fillRect(-7,-1+line*2,line<2?14:7-line%2*2,.53);
+        ctx.strokeStyle='#c5241e';
+        ctx.lineWidth=.75;
+        ctx.beginPath();
+        ctx.arc(4.8,6.8,3.1,0,Math.PI*2);
         ctx.stroke();
         ctx.restore();
     }
@@ -2993,10 +3017,13 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     const jumpProgress = jumping ? Math.min(1, bossChaser.dodgeAge / BOSS_JUMP_TIME) : 0;
     const lift = jumping ? Math.sin(Math.PI * jumpProgress) * 61 : 0;
 
-    ctx.fillStyle = `rgba(15, 23, 42, ${0.28 - lift / 380})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 1, 20 - lift / 8, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (rearView) contactShadow(0, 0, isLeader && bossChaser.chairTime ? 40 : 23, lift);
+    else {
+        ctx.fillStyle = `rgba(15, 23, 42, ${0.28 - lift / 380})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 20 - lift / 8, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     ctx.save();
     ctx.translate(0, -lift);
@@ -3015,6 +3042,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     const riding = isLeader && bossChaser.chairTime > 0 && !bossChaser.throwWindup
         && !bossChaser.throwRelease && characterSheetReady(chairRider);
     if (riding) {
+        if (rearView) castShadow(chairRider, 0, 146, lift, 4);
         drawRocketChair(stunned, sliding);
     } else if (hasSprite) {
         const stride = stunned ? 2 : runFrame(phase);
@@ -3025,6 +3053,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
             else if (bossChaser.throwWindup > 0) frame = BOSS_POSE.windup;
             else if (bossChaser.throwRelease > 0) frame = BOSS_POSE.release;
         }
+        if (rearView) castShadow(sheet, frame, 125, lift);
         drawCharacterFrame(sheet, frame, 125);
         if (frame === BOSS_POSE.windup && characterSheetReady(officePropsSheet)) {
             ctx.save();
@@ -3143,27 +3172,6 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
         ctx.fillText(roleLabel, 0, roleY + 10);
     }
 
-    // 顔の演出中やジャンプ中のぼくくんと重なるときは、走路からフキダシを外す。
-    const speechOverlap = popups.length > 0 || player.y > 0
-        && player.x - 24 < bx + 160 * scale
-        && player.y + 90 > (114 + bounce) * scale
-        && player.y < (142 + bounce) * scale;
-    const throwing = showAction && (bossChaser.throwWindup > 0 || activeBossPaper());
-    if (!rearView && bossChaser.shoutTimer > 4.4 && isLeader && bossReaction.hidden && !speechOverlap && !throwing && !jumping && !sliding) {
-        ctx.save();
-        ctx.fillStyle = danger > 0.6 ? '#fef2f2' : '#ffffff';
-        ctx.strokeStyle = danger > 0.6 ? '#dc2626' : '#0f172a';
-        ctx.lineWidth = danger > 0.6 ? 3 : 2;
-        ctx.beginPath();
-        ctx.roundRect(-18, -142 - bounce, 110, 28, 9);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#dc2626';
-        ctx.font = '900 11px "Yu Gothic", Meiryo, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(bossChaser.shoutText, -10, -124 - bounce);
-        ctx.restore();
-    }
 
     ctx.restore();
 }
@@ -3172,7 +3180,7 @@ function playerFrame() {
     if (player.isSliding) return PLAYER_POSE.slide;
     if (player.isGuarding && feverTimer <= 0) return PLAYER_POSE.guard;
     if (player.y > 0) return player.vy > 0 ? PLAYER_POSE.jumpUp : PLAYER_POSE.jumpDown;
-    return runFrame(player.runCycle);
+    return runFrame(player.runCycle, 24);
 }
 
 function transformPlayer(sliding, angle) {
@@ -3190,13 +3198,24 @@ function transformPlayer(sliding, angle) {
 }
 
 function drawPlayer(px, py, groundY) {
-    const shadowScale = Math.max(0.35, 1 - (groundY - py) / 240);
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    ctx.beginPath();
-    ctx.ellipse(px, groundY + 1, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    if (rearView) {
+        contactShadow(px,groundY,19,groundY-py);
+        ctx.save();
+        ctx.translate(px,py);
+        if (feverTimer > 0) castShadow(copierRider,0,144,0,4);
+        else if (selectedForm !== 'roll' && selectedForm !== 'beast') {
+            castShadow(laneRun.employee,playerFrame(),120,groundY-py);
+        }
+        ctx.restore();
+    } else {
+        const shadowScale = Math.max(0.35, 1 - (groundY - py) / 240);
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(px, groundY + 1, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(px, py);
@@ -3214,6 +3233,12 @@ function drawPlayer(px, py, groundY) {
         drawCopierRide();
         ctx.restore();
         return;
+    }
+    if (!isFever) drawShield(player.isSliding);
+    if (player.y > 0 && !player.isSliding) {
+        ctx.translate(0, -39);
+        ctx.rotate(Math.max(-1, Math.min(1,player.vy/610)) * (rearView ? .035 : -.089));
+        ctx.translate(0, 39);
     }
     transformPlayer(player.isSliding, gameTime * 16);
 
@@ -3325,31 +3350,6 @@ function drawPlayer(px, py, groundY) {
         ctx.stroke();
     }
 
-    if (player.isGuarding && !isFever) {
-        const isJustWindow = (gameTime - player.guardStartTime) <= perfectGuardWindow();
-        if (!hasSprite) {
-            ctx.fillStyle = isJustWindow ? '#f59e0b' : '#10b981';
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.arc(0, headY, 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-        }
-
-        ctx.strokeStyle = isJustWindow ? 'rgba(245, 158, 11, 0.95)' : 'rgba(16, 185, 129, 0.85)';
-        ctx.fillStyle = isJustWindow ? 'rgba(251, 191, 36, 0.22)' : 'rgba(16, 185, 129, 0.16)';
-        ctx.lineWidth = isJustWindow ? 4 : 3;
-        ctx.beginPath();
-        ctx.arc(0, -46, 47, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fill();
-
-        ctx.font = '900 16px "Yu Gothic", Meiryo, sans-serif';
-        ctx.fillStyle = isJustWindow ? '#d97706' : '#059669';
-        ctx.fillText('♪', 24, headY - 16);
-    }
-
     if (isFever) {
         ctx.strokeStyle = 'rgba(236, 72, 153, 0.9)';
         ctx.lineWidth = 4.5;
@@ -3368,10 +3368,12 @@ let lastTimestamp = 0;
 function gameLoop(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
     const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+    if (gameState === STATE.PLAYING && rearView) office.frame(timestamp - lastTimestamp);
     lastTimestamp = timestamp;
 
-    if (gameState !== STATE.TITLE) {
+    if (gameState === STATE.PLAYING) {
         update(dt);
+        paintLyric();
         draw();
     }
 
@@ -3383,5 +3385,11 @@ window.onload = function () {
 };
 </script>
 <script src="./lane-run.js"></script>
+<script src="./run-feedback.js"></script>
+<script src="./cockpit.js"></script>
+<script src="./models/backgrounds/skyline.js"></script>
+<script src="./models/backgrounds/commute.js"></script>
+<script src="./commute.js"></script>
+<script src="./office.js"></script>
 </body>
 </html>

@@ -1,16 +1,18 @@
 // 背後カメラ。進行方向の距離と衝突時刻は横視点と共通。
 const laneRun = {
-    employee: loadCharacterSheet('./models/employee_rear.png'),
-    boss: loadCharacterSheet('./models/boss_rear.png'),
+    employee: loadCharacterSheet('./models/employee_rear.webp'),
+    boss: loadCharacterSheet('./models/boss_rear.webp'),
     plant: loadCharacterSheet('./models/plant_rear.png'),
     target: 0,
     position: 0,
-    touch: null,
+    camera: 0,
+    zoom: 1,
     coins: [],
 
     reset() {
         this.target = this.position = this.chaser = 0;
-        this.touch = null;
+        this.camera = 0;
+        this.zoom = 1;
         this.coins.length = 0;
         this.row = 0;
         this.chairOffset = -.34;
@@ -19,32 +21,10 @@ const laneRun = {
 
     change(direction) {
         if (gameState !== STATE.PLAYING || !rearView) return;
-        this.target = Math.max(-1, Math.min(1, this.target + direction));
-    },
-
-    startSwipe(t) {
-        this.touch = { id: t.identifier, x: t.clientX, y: t.clientY };
-    },
-
-    moveSwipe(t) {
-        if (!this.touch || this.touch.id !== t.identifier) return;
-        const x = t.clientX - this.touch.x;
-        const y = t.clientY - this.touch.y;
-        if (Math.max(Math.abs(x), Math.abs(y)) < 22) return;
-        this.touch = null;
-        if (Math.abs(x) > Math.abs(y)) this.change(Math.sign(x));
-        else if (y < 0) triggerJump();
-        else startSlide();
-    },
-
-    endSwipe(t) {
-        this.moveSwipe(t);
-        if (!this.touch || this.touch.id !== t.identifier) return;
-        this.touch = null;
-        if (gameState === STATE.PLAYING) {
-            setGuard(true);
-            releaseGuard();
-        }
+        const dest = Math.max(-1, Math.min(1, this.target + direction));
+        if (dest === this.target) return;
+        markDodge('lane', dest);
+        this.target = dest;
     },
 
     place(ob, pickups) {
@@ -71,6 +51,9 @@ const laneRun = {
 
     update(dt) {
         this.position += (this.target - this.position) * (1 - Math.exp(-22 * dt));
+        this.camera += (this.position * .19 - this.camera) * (1 - Math.exp(-10 * dt));
+        const targetZoom = motionOK.matches ? (feverTimer > 0 ? .914 : boostTimer > 0 ? .953 : 1) : 1;
+        this.zoom += (targetZoom - this.zoom) * (1 - Math.exp(-6 * dt));
         this.chaser += (this.position - this.chaser) * (1 - Math.exp(-4 * dt));
         const stagger = this.target < 0 ? .78 : -.78;
         const offset = bossChaser.chairTime > 0 ? stagger : -.34;
@@ -90,18 +73,26 @@ const laneRun = {
         }
     },
 
-    draw() {
-        const horizon = H * .257;
-        const feet = H * .716;
-        const step = Math.min(W * .302, H * .256);
-        const camera = this.position * .16;
+    draw(dx = 0, dy = 0) {
+        const tall = H > W * 1.25;
+        const horizon = H * (tall ? .268 : .30);
+        const feet = H * (tall ? .646 : .72);
+        const step = Math.min(W * .283, H * .256) * this.zoom;
+        const camera = this.camera;
         const center = W / 2;
-        const unit = Math.min(H / 476, W / 244);
+        const unit = Math.min(H / 506, W / 259) * this.zoom;
         const depth = z => 1 / (1 + Math.max(-265, z) / 425);
         const x = (lane, p) => center + (lane - camera) * step * p;
         const y = p => horizon + (feet - horizon) * p;
-        const scene = { horizon, feet, step, center, unit, depth, x, y };
-        drawCorridor(scene);
+        const scene = { horizon, feet, step, center, unit, depth, x, y, camera, focal: step * 5.12 };
+        const rendered = office.render(scene, dx, dy);
+        if (rendered) {
+            if (boostTimer > 0 || feverTimer > 0 || distance >= 110) drawStreaks(scene);
+        } else {
+            office.hide();
+            drawCorridor(scene);
+        }
+        drawBestLine(feet, scene);
 
         const layers = [];
         for (const ob of obstacles) {
@@ -110,7 +101,7 @@ const laneRun = {
         for (const it of items) layers.push({ z: it.x - player.x, lane: it.pulled ? this.position : it.lane, it });
         for (const coin of this.coins) layers.push({ z: coin.x - player.x, lane: coin.lane, coin });
         const gate = (LAP_DISTANCE - distance % LAP_DISTANCE) * PIXELS_PER_METER;
-        if (gate < 1700) layers.push({ z: gate, lane: 0, gate: true });
+        if (!rendered && gate < 1700) layers.push({ z: gate, lane: 0, gate: true });
         layers.sort((a, b) => b.z - a.z);
         // 先に床へ投影し、キャラクターが重なっても進路を読めるようにする。
         for (const { ob, z, lane } of layers) {
@@ -120,8 +111,9 @@ const laneRun = {
             const b = lane + .44;
             const paint = ctx.createLinearGradient(0, y(p), 0, feet + 10);
             const danger = feverTimer <= 0 && !ob.feverProtected;
-            paint.addColorStop(0, danger ? '#df391a66' : '#f279b655');
-            paint.addColorStop(1, danger ? '#df391a11' : '#f279b611');
+            paint.addColorStop(0, danger ? '#df291974' : '#f279b655');
+            paint.addColorStop(.54, danger ? '#cf301136' : '#f279b635');
+            paint.addColorStop(1, danger ? '#df391a00' : '#f279b600');
             lanePolygon(paint, x(a,p), y(p), x(b,p), y(p), x(b,1), feet + 10, x(a,1), feet + 10);
         }
         for (const layer of layers) {
@@ -135,9 +127,10 @@ const laneRun = {
                 ctx.globalAlpha = Math.max(0, (layer.z + 180) / 120);
             }
             if (layer.gate) drawFinishGate(step * p, unit * p);
-            else if (layer.coin) drawLaneCoin(unit * p);
+            else if (layer.coin) drawLaneCoin(unit * p, layer.coin.index);
             else if (layer.it) {
                 ctx.scale(unit * p, unit * p);
+                lightPool(0,1,16,5,layer.it.kind==='energy'?'#ffb521a8':'#3effc1a8');
                 drawItem({ ...layer.it, x: 0, yOffset: layer.it.yOffset * .73 }, 0);
             } else drawLaneObstacle(layer.ob, step * p, unit * p);
             ctx.restore();
@@ -164,12 +157,14 @@ const laneRun = {
         const danger = Math.max(0, Math.min(1, (140 - gap) / 105));
         const motor = Math.min(1, Math.max(0, Math.min(8 - bossChaser.chairTime, bossChaser.chairTime) * 3));
         const retreat = Math.max(0, gap - 150) / 340;
-        const chaseY = H * (motor * (.887 - danger * .058) + (1 - motor) * (.98 - .145 * danger + retreat));
+        const chaseY = H * (motor * ((tall ? .836 : .89) - danger * .058)
+            + (1 - motor) * ((tall ? .895 : .98) - .145 * danger + retreat));
         const bx = x(this.chaser * .77 + this.chairOffset, 1);
-        const scale = unit * 1.19;
-        if (currentDay >= 3) drawSingleBoss(bx - step * .57, chaseY + 42 * unit, '', '', '専務', scale, danger, 2, 2);
-        if (currentDay >= 2) drawSingleBoss(bx + step * .68, chaseY + 29 * unit, '', '', '課長', scale, danger, 1, 1);
+        const scale = unit * (tall ? 1.13 + .15 * motor : 1.16);
+        if (currentDay >= 3) drawSingleBoss(bx - step * .61, chaseY + 42 * unit, '', '', '専務', scale, danger, 2, 2);
+        if (currentDay >= 2) drawSingleBoss(bx + step * .743, chaseY + 29 * unit, '', '', '課長', scale, danger, 1, 1);
         drawSingleBoss(bx, chaseY, '#162034', '#f33', '部長', scale, danger, 0, 0);
+        drawDecoy(px, feet - lift - 39 * unit, bx, chaseY - 70 * unit, unit);
 
         if (this.coinPulse > 0) {
             ctx.save();
@@ -201,10 +196,6 @@ const laneRun = {
         }
     }
 };
-
-for (const [id, direction] of [['btn-left', -1], ['btn-right', 1]]) {
-    document.getElementById(id).addEventListener('pointerdown', () => laneRun.change(direction));
-}
 
 function lanePolygon(color, ...coords) {
     ctx.fillStyle = color;
@@ -351,13 +342,19 @@ function drawCorridor({ horizon, feet, step, center, x, y, depth }) {
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, W, H);
 
+    drawStreaks({ x, y });
+}
+
+function drawStreaks({x,y}) {
     if (boostTimer > 0 || feverTimer > 0 || distance >= 110) {
         const count = boostTimer > 0 || feverTimer > 0 ? 12 : Math.min(8, Math.floor(distance / 55));
         for (let i = 0; i < count; i++) {
             const side = i % 2 ? 1 : -1;
             const p = .36 + (distance * .095 + i * .141) % 1.2;
             const lane = side * (1.1 + i % 4 * .25);
-            strip(lane, lane + .022, p, p + .23, feverTimer > 0 ? '#ffabd8' : '#fff5bf');
+            const q = p + .23;
+            lanePolygon(feverTimer > 0 ? '#ffabd8b3' : '#fff0c6a6',
+                x(lane,p), y(p), x(lane+.014,p), y(p), x(lane+.014,q), y(q), x(lane,q), y(q));
         }
     }
 }
@@ -431,32 +428,57 @@ function drawFinishGate(width, unit) {
     ctx.fillText('定時退社駅　↑ 改札', 0, -145 * unit);
 }
 
-function drawLaneCoin(unit) {
-    ctx.translate(0, -30 * unit);
-    ctx.scale(unit * (.75 + .25 * Math.sin(gameTime * 7)), unit);
-    ctx.fillStyle = '#ffcc38';
-    ctx.strokeStyle = '#93500a';
-    ctx.lineWidth = 2;
+function drawLaneCoin(unit,index) {
+    ctx.scale(unit,unit);
+    const turn=.82+.15*Math.sin(gameTime*4.2+index*.48);
+    lightPool(0,0,21,5,'#2e180d8c');
+    lightPool(0,5,8,14,'#ffb3236d');
+    lightPool(0,6,4,14,'#ffaf319c');
+    ctx.translate(0,-26+1.65*Math.sin(gameTime*4+index*.63));
+    ctx.scale(turn,1);
+    if(characterSheetReady(pickupSheet)){
+        lightPool(0,0,25,24,'#ffaa20c3');
+        ctx.shadowColor='#ffb32f';
+        ctx.shadowBlur=5;
+        drawPickupModel(0,37);
+        ctx.shadowBlur=0;
+        const a=gameTime*2.1+index;
+        lightPool(Math.cos(a)*14,Math.sin(a)*14,5,5,'#fffbea');
+        return;
+    }
+    const bevel=ctx.createLinearGradient(-10,-14,10,14);
+    for(const [y,c] of [[0,'#fff7bd'],[.26,'#ed9c13'],[.43,'#fffabc'],[.62,'#ffb220'],[1,'#803204']])bevel.addColorStop(y,c);
+    ctx.fillStyle=bevel;
+    ctx.strokeStyle='#9b4809';
+    ctx.lineWidth=1.1;
     ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.ellipse(1,0,16.5,16,0,0,Math.PI*2);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#fff4b9';
+    const gold=ctx.createLinearGradient(0,-14,0,14);
+    gold.addColorStop(0,'#fff4a0');
+    gold.addColorStop(.56,'#ffcb38');
+    gold.addColorStop(1,'#ed8707');
+    ctx.fillStyle=gold;
     ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.arc(0,0,12.6,0,Math.PI*2);
+    ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#77360c';
-    ctx.font = '900 14px Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText('18', 0, 5);
+    ctx.fillStyle='#70300a';
+    ctx.font='900 15px Arial';
+    ctx.textAlign='center';
+    ctx.fillText('18',0,5.3);
+    lightPool(-9,-12,6,6,'#fffeed');
 }
 
 function drawLaneObstacle(ob, width, unit) {
     if (!ob.smashed && !ob.cleared) {
-        ctx.fillStyle = ob.feverProtected ? '#ff69ba7a' : '#be321d55';
-        ctx.fillRect(-width * .44, -unit * 7, width * .88, unit * 11);
-        ctx.fillStyle = '#ff6031';
-        ctx.fillRect(-width * .44, unit * 3, width * .88, unit * 3);
+        ctx.fillStyle = ob.feverProtected ? '#ff69ba7a' : '#bf24195c';
+        ctx.fillRect(-width * .44, -unit * 5, width * .88, unit * 9);
+        ctx.fillStyle = ob.feverProtected ? '#ffb9ea' : '#ff5335';
+        ctx.fillRect(-width * .44, unit * 2, width * .88, unit * 2);
+        if(ob.deflectable)lightPool(0,0,width*.68,unit*9,'#ff3425a1');
+        if (!ob.yOffset) lightPool(0,0,width*.44,8*unit,'#231119d9');
     }
     const scale = Math.min(unit * 1.17, width / (ob.w + 14));
     ctx.scale(scale, scale);
@@ -466,15 +488,25 @@ function drawLaneObstacle(ob, width, unit) {
 function laneLabel(text, x, y, background, color, alpha = 1) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, alpha);
-    const size = Math.min(18, Math.max(12, 14 / viewScale));
+    const size = Math.min(18, Math.max(10, 14 / viewScale));
     ctx.font = 'bold ' + size + 'px "Yu Gothic", sans-serif';
     ctx.textAlign = 'center';
     const width = ctx.measureText(text).width + 20;
     x = Math.max(width / 2 + 4, Math.min(W - width / 2 - 4, x));
     ctx.fillStyle = background;
     ctx.beginPath();
-    ctx.roundRect(x - width / 2, y - size, width, size * 2, 5);
+    ctx.roundRect(x-width/2,y-size*.86,width,size*1.72,6);
+    ctx.shadowColor='#0d162b73';
+    ctx.shadowOffsetY=2;
+    ctx.shadowBlur=4;
     ctx.fill();
+    ctx.shadowColor='transparent';
+    const rim=ctx.createLinearGradient(0,y-size,0,y+size);
+    rim.addColorStop(0,'#ffffffe6');
+    rim.addColorStop(1,'#b4dfff6b');
+    ctx.strokeStyle=rim;
+    ctx.lineWidth=.85;
+    ctx.stroke();
     ctx.fillStyle = color;
     ctx.fillText(text, x, y + size * .36);
     ctx.restore();
@@ -482,25 +514,18 @@ function laneLabel(text, x, y, background, color, alpha = 1) {
 
 function drawLaneCue({ x, y, unit, depth }) {
     if (playTime < 1.55) {
-        laneLabel('←  左右でレーン移動  →', W / 2, H * .282, '#162034', '#fff6df');
+        laneLabel('←  左右でレーン移動  →', W / 2, Math.max(H * .298, cueFloor), '#162034', '#fff6df');
         return;
     }
-    let next;
-    let eta = 1.3;
-    for (const ob of obstacles) {
-        if (ob.smashed || ob.cleared || ob.fromBoss || ob.feverProtected || !ob.lanes.includes(laneRun.target)) continue;
-        const remaining = (ob.x - player.x - 8 - ob.w / 2) / -ob.vx;
-        if (remaining > 0 && remaining < eta) {
-            next = ob;
-            eta = remaining;
-        }
-    }
-    if (!next) return;
+    const threat = nextThreat();
+    if (!threat) return;
+    const { ob: next, eta, cue } = threat;
     const p = depth(next.x - player.x);
-    const cue = OBSTACLE_CUES[next.deflectable ? 'guard' : next.yOffset ? 'slide' : 'jump'];
     const text = next.deflectable ? 'ガード' : cue.text;
     const height = next.hasCoffee ? 162 : next.yOffset ? 124 : 102;
     const top = Math.min(H * .435, y(p) - height * p * unit - 18);
-    laneLabel(text, x(laneRun.target, p), top, eta <= cue.readyIn ? '#ffcf48' : cue.color,
+    const anchor = x(laneRun.target, p);
+    const shift = top < cueFloor && next.hasCoffee ? (anchor > W / 2 ? -1 : 1) * 86 / viewScale : 0;
+    laneLabel(text, anchor + shift, Math.max(cueFloor,top), eta <= cue.readyIn ? '#ffcf48' : cue.color,
         eta <= cue.readyIn ? '#162034' : '#fff');
 }

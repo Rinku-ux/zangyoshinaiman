@@ -4,7 +4,7 @@ Run from the project directory with:
     blender -b -t 8 --python models/bake_sprites.py
 """
 from pathlib import Path
-from math import radians
+from math import radians, sin, pi
 import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
@@ -57,6 +57,7 @@ def lower(rig, amount):
 def extra_pose(rig, name):
     axis = (1, 0, 0)
     if name == 'jump_up':
+        rotate(rig, 'spine03', axis, 12)
         lower(rig, .05)
         rotate(rig, 'upperleg01.L', axis, -50)
         rotate(rig, 'lowerleg01.L', axis, 56)
@@ -64,6 +65,7 @@ def extra_pose(rig, name):
         rotate(rig, 'lowerleg01.R', axis, 38)
         rotate(rig, 'lowerarm01.L', axis, -54)
     elif name == 'jump_down':
+        rotate(rig, 'spine03', axis, -7)
         rotate(rig, 'upperleg01.L', axis, -20)
         rotate(rig, 'lowerleg01.L', axis, 30)
         rotate(rig, 'upperleg01.R', axis, -38)
@@ -210,14 +212,68 @@ def bake_boss_portraits(source, rig, meshes, tracks):
     bpy.context.window.scene = source
 
 
+def fabric(meshes, rear=False):
+    for obj in meshes:
+        if not obj.name.startswith('Tailored'):
+            continue
+        tree = obj.active_material.node_tree
+        cloth = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
+        cloth.inputs['Sheen Weight'].default_value = .13
+        cloth.inputs['Roughness'].default_value = .66
+        weave = tree.nodes.new('ShaderNodeTexNoise')
+        weave.inputs['Scale'].default_value = 240
+        bump = tree.nodes.new('ShaderNodeBump')
+        bump.inputs['Strength'].default_value = .22
+        bump.inputs['Distance'].default_value = .001
+        tree.links.new(weave.outputs['Fac'], bump.inputs['Height'])
+        if rear:
+            # Stretch a second normal layer across the grain of the wool.
+            # Generated coordinates stay anchored to the suit during animation.
+            coords = tree.nodes.new('ShaderNodeTexCoord')
+            stretch = tree.nodes.new('ShaderNodeVectorMath')
+            stretch.operation = 'MULTIPLY'
+            stretch.inputs[1].default_value = (1.1, 1.5, 6.5)
+            folds = tree.nodes.new('ShaderNodeTexNoise')
+            folds.inputs['Scale'].default_value = 5.5
+            folds.inputs['Detail'].default_value = 1.0
+            folds.inputs['Distortion'].default_value = .24
+            crease = tree.nodes.new('ShaderNodeBump')
+            crease.inputs['Strength'].default_value = .31
+            crease.inputs['Distance'].default_value = .014
+            tree.links.new(coords.outputs['Generated'], stretch.inputs[0])
+            tree.links.new(stretch.outputs[0], folds.inputs['Vector'])
+            tree.links.new(folds.outputs['Fac'], crease.inputs['Height'])
+            tree.links.new(crease.outputs['Normal'], bump.inputs['Normal'])
+        tree.links.new(bump.outputs['Normal'], cloth.inputs['Normal'])
+
+
 def bake(name, rear=False):
     source = bpy.context.scene
     names = ('employee',) if name == 'employee' else ('boss', 'manager', 'director')
     characters = [load(character) for character in names]
     frames = []
     for index, (rig, meshes, tracks) in enumerate(characters):
-        for frame in range(RUN_FRAMES):
-            pose = action_pose(source, rig, tracks['Run'], 1 + frame * 2)
+        employee = name == 'employee'
+        if employee or rear:
+            fabric(meshes, rear)
+        count = 24 if employee else RUN_FRAMES
+        for frame in range(count):
+            pose = action_pose(source, rig, tracks['Run'], 1 + frame * (24 // count))
+            if employee:
+                # Let the case trail the right arm through each change in direction.
+                phase = 2 * pi * frame / count
+                rotate(rig, 'wrist.R', (1, 0, 0), 7 * sin(phase - .78))
+                pose['wrist.R'] = rig.pose.bones['wrist.R'].matrix_basis.copy()
+            if rear:
+                swing = sin(2*pi*frame/count)
+                rotate(rig, 'spine03', (0,0,1), 5*swing)
+                pose['spine03'] = rig.pose.bones['spine03'].matrix_basis.copy()
+                if name == 'boss' and index == 1:
+                    # The section manager runs without the employee's case.
+                    rotate(rig, 'lowerarm01.R', (1,0,0), -54)
+                    rotate(rig, 'upperarm01.R', (1,0,0), 7 + 30*swing)
+                    for bone in ('lowerarm01.R', 'upperarm01.R'):
+                        pose[bone] = rig.pose.bones[bone].matrix_basis.copy()
             special = 'boss_run' if name == 'boss' and index == 0 else None
             frames.append((rig, meshes, pose, special))
     rig, meshes, tracks = characters[0]
@@ -243,15 +299,27 @@ def bake(name, rear=False):
     camera.data.ortho_scale = SPAN * max(COLUMNS, rows)
     scene.camera = camera
     studio(scene)
-    scene.render.resolution_x = CELL * COLUMNS
-    scene.render.resolution_y = CELL * rows
+    if name == 'employee':
+        sunlight(scene, 'Sunset edge', (2, -4, 2), (1, .62, .32), 3.2, 12)
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+    if rear:
+        sunlight(scene, 'Backlight', (-1.7, -4, 1.2), (1, .52, .22), 10, 8)
+        sunlight(scene, 'Glass rim', (4, -1, 1), (1, .71, .51), 2.4, 14)
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+    cell = 384 if rear else CELL
+    scene.render.resolution_x = cell * COLUMNS
+    scene.render.resolution_y = cell * rows
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
     suffix = 'rear' if rear else 'sprites'
     if rear:
-        scene.view_settings.exposure = .65
-    scene.render.filepath = str(DIRECTORY / f'{name}_{suffix}.png')
+        scene.view_settings.exposure = .77
+    if employee or rear:
+        scene.render.image_settings.file_format = 'WEBP'
+        scene.render.image_settings.quality = 95
+    extension = 'webp' if employee or rear else 'png'
+    scene.render.filepath = str(DIRECTORY / f'{name}_{suffix}.{extension}')
     bpy.ops.render.render(write_still=True)
     bpy.context.window.scene = source
     if name == 'boss' and not rear:
