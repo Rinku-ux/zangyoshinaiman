@@ -5,6 +5,9 @@ Run from the project directory with:
 """
 from pathlib import Path
 from math import radians, sin, pi
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
@@ -13,7 +16,6 @@ DIRECTORY = Path(__file__).resolve().parent
 CELL = 256
 SPAN = 2.45
 COLUMNS = 6
-RUN_FRAMES = 12
 FORWARD = Vector((-0.86, -0.51, 0.11)).normalized()
 CAMERA_ROTATION = FORWARD.to_track_quat('Z', 'Y')
 RIGHT = CAMERA_ROTATION @ Vector((1, 0, 0))
@@ -94,9 +96,6 @@ def extra_pose(rig, name):
         rotate(rig, 'upperarm01.L', (0, 0, 1), -26)
         rotate(rig, 'upperarm01.R', axis, -13)
 
-    elif name == 'boss_run':
-        rotate(rig, 'upperarm01.R', axis, 38)
-        rotate(rig, 'lowerarm01.R', axis, -33)
     elif name == 'throw_windup':
         rotate(rig, 'spine03', (0, 0, 1), -13)
         rotate(rig, 'head', (0, 0, 1), 10)
@@ -238,8 +237,8 @@ def fabric(meshes, rear=False):
             folds.inputs['Detail'].default_value = 1.0
             folds.inputs['Distortion'].default_value = .24
             crease = tree.nodes.new('ShaderNodeBump')
-            crease.inputs['Strength'].default_value = .31
-            crease.inputs['Distance'].default_value = .014
+            crease.inputs['Strength'].default_value = .19
+            crease.inputs['Distance'].default_value = .009
             tree.links.new(coords.outputs['Generated'], stretch.inputs[0])
             tree.links.new(stretch.outputs[0], folds.inputs['Vector'])
             tree.links.new(folds.outputs['Fac'], crease.inputs['Height'])
@@ -252,30 +251,13 @@ def bake(name, rear=False):
     names = ('employee',) if name == 'employee' else ('boss', 'manager', 'director')
     characters = [load(character) for character in names]
     frames = []
-    for index, (rig, meshes, tracks) in enumerate(characters):
-        employee = name == 'employee'
-        if employee or rear:
-            fabric(meshes, rear)
-        count = 24 if employee else RUN_FRAMES
-        for frame in range(count):
-            pose = action_pose(source, rig, tracks['Run'], 1 + frame * (24 // count))
-            if employee:
-                # Let the case trail the right arm through each change in direction.
-                phase = 2 * pi * frame / count
-                rotate(rig, 'wrist.R', (1, 0, 0), 7 * sin(phase - .78))
-                pose['wrist.R'] = rig.pose.bones['wrist.R'].matrix_basis.copy()
-            if rear:
-                swing = sin(2*pi*frame/count)
-                rotate(rig, 'spine03', (0,0,1), 5*swing)
-                pose['spine03'] = rig.pose.bones['spine03'].matrix_basis.copy()
-                if name == 'boss' and index == 1:
-                    # The section manager runs without the employee's case.
-                    rotate(rig, 'lowerarm01.R', (1,0,0), -54)
-                    rotate(rig, 'upperarm01.R', (1,0,0), 7 + 30*swing)
-                    for bone in ('lowerarm01.R', 'upperarm01.R'):
-                        pose[bone] = rig.pose.bones[bone].matrix_basis.copy()
-            special = 'boss_run' if name == 'boss' and index == 0 else None
-            frames.append((rig, meshes, pose, special))
+    from stride import tailor, stride, cloth_shader
+    for role, (rig, meshes, tracks) in zip(names, characters):
+        tailor(meshes, role)
+        poses = stride(source, rig, meshes, tracks, role)
+        fabric(meshes, rear)
+        cloth_shader(meshes)
+        frames.extend((rig, meshes, pose, None) for pose in poses)
     rig, meshes, tracks = characters[0]
     idle = action_pose(source, rig, tracks['Idle'], 1)
     specials = ('jump_up', 'jump_down', 'slide', 'guard') if name == 'employee' else (
@@ -299,40 +281,44 @@ def bake(name, rear=False):
     camera.data.ortho_scale = SPAN * max(COLUMNS, rows)
     scene.camera = camera
     studio(scene)
-    if name == 'employee':
-        sunlight(scene, 'Sunset edge', (2, -4, 2), (1, .62, .32), 3.2, 12)
-        scene.view_settings.look = 'AgX - Medium High Contrast'
+    # A neutral key leaves room for the live zone lighting in the game.
+    sunlight(scene, 'Warm contour', (-1.7,-4,2), (1,.68,.39), 6.5, 10)
+    sunlight(scene, 'Cool sky', (3,-2,2), (.61,.77,1), 4.2, 18)
     if rear:
-        sunlight(scene, 'Backlight', (-1.7, -4, 1.2), (1, .52, .22), 10, 8)
-        sunlight(scene, 'Glass rim', (4, -1, 1), (1, .71, .51), 2.4, 14)
-        scene.view_settings.look = 'AgX - Medium High Contrast'
-    cell = 384 if rear else CELL
+        sunlight(scene, 'Top bounce', (1,3,5), (.85,.90,1), .76, 25)
+    scene.view_settings.look = 'AgX - Medium High Contrast'
+    cell = (448 if name == 'employee' else 312) if rear else CELL
     scene.render.resolution_x = cell * COLUMNS
     scene.render.resolution_y = cell * rows
     scene.render.resolution_percentage = 100
-    scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
     suffix = 'rear' if rear else 'sprites'
-    if rear:
-        scene.view_settings.exposure = .77
-    if employee or rear:
-        scene.render.image_settings.file_format = 'WEBP'
-        scene.render.image_settings.quality = 95
-    extension = 'webp' if employee or rear else 'png'
-    scene.render.filepath = str(DIRECTORY / f'{name}_{suffix}.{extension}')
+    scene.view_settings.exposure = .48 if rear else .06
+    scene.render.image_settings.file_format = 'WEBP'
+    scene.render.image_settings.quality = 96
+    scene.render.filepath = str(DIRECTORY / f'{name}_{suffix}.webp')
     bpy.ops.render.render(write_still=True)
     bpy.context.window.scene = source
-    if name == 'boss' and not rear:
-        bake_boss_portraits(source, *characters[0])
     for rig, meshes, _ in characters:
         for obj in [rig, *meshes]:
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
 if __name__ == "__main__":
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.render.fps = 24
-    for character_name in ('employee', 'boss'):
-        bake(character_name)
+    for rear in (True, False):
+        if rear:
+            FORWARD = Vector((0, 1, .245)).normalized()
+            CAMERA_ROTATION = FORWARD.to_track_quat('Z', 'Y')
+            RIGHT = CAMERA_ROTATION @ Vector((1, 0, 0))
+            UP = CAMERA_ROTATION @ Vector((0, 1, 0))
+        else:
+            FORWARD = Vector((-.86, -.51, .11)).normalized()
+            CAMERA_ROTATION = FORWARD.to_track_quat('Z', 'Y')
+            RIGHT = CAMERA_ROTATION @ Vector((1, 0, 0))
+            UP = CAMERA_ROTATION @ Vector((0, 1, 0))
+        for character_name in ('employee', 'boss'):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            bpy.context.scene.render.fps = 24
+            bake(character_name, rear)
 
 

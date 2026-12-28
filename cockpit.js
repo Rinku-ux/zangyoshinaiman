@@ -53,17 +53,35 @@ function castShadow(sheet, frame, size, lift, columns = 6) {
     }
     const sx = (frame % columns)*cell, sy = Math.floor(frame/columns)*cell;
     const anchor = columns===4 ? .91 : .5+.96/2.45;
+    // Keep a faint image of the legs in the polished floor below the contact
+    // point. Limit the mirrored region so arms never ghost over the next row.
+    if(office.quality===2 && lift<18) {
+        const cellSize=sheet.naturalWidth/columns;
+        const bottom=anchor-.22;
+        ctx.save();
+        ctx.globalAlpha*=(currentZone===2 ? .17 : .105)*(1-lift/18);
+        ctx.translate(0,lift*1.34);
+        ctx.scale(1,-.79);
+        ctx.drawImage(sheet,frame%columns*cellSize,(Math.floor(frame/columns)+bottom)*cellSize,
+            cellSize,cellSize*.25,-size/2,-size*.22,size,size*.25);
+        ctx.restore();
+    }
     ctx.save();
-    ctx.globalAlpha *= Math.max(.1,.35-lift*.002);
-    ctx.transform(1.02,0,-.24,-.62,0,lift*1.34);
+    const sun=currentZone===0, night=currentZone===2;
+    const strength=sun ? .44 : night ? .35 : .29;
+    ctx.globalAlpha *= Math.max(.06,strength-lift*.0026);
+    // Short shadows under the atrium lights, long ones at sunset. At night the
+    // direction follows the nearest lamp above the bridge.
+    const lean=sun?-.26:night?Math.sin(distance*.55)*.14:-.047;
+    ctx.transform(1.02,0,lean,sun ? -.68 : night ? -.42 : -.30,0,lift*1.16);
     ctx.drawImage(mask,sx,sy,cell,cell,-size/2,-size*anchor,size,size);
     ctx.restore();
 }
 function contactShadow(x,y,width,lift) {
     ctx.save();
     ctx.globalAlpha *= Math.max(.25,1-lift/145);
-    lightPool(x,y,width*1.55,width*.47,'#1b1223a3');
-    lightPool(x,y,width,.20*width,'#1d112483');
+    lightPool(x,y,width*1.37,width*.38,'#18122196');
+    lightPool(x,y,width*.86,.18*width,'#1d112478');
     ctx.restore();
 }
 function rocketGlow(shake,side) {

@@ -1353,7 +1353,7 @@ function activeBossPaper() {
 
 function updateBossActions(dt, danger, groundY) {
     const boss = bossChaser;
-    boss.runPhase += dt * (8.2 + danger * 2.0);
+    boss.runPhase += dt * (8.45 + Math.min(1.62, (getDaySpeedMult() - .86) * 2.6) + danger * 1.23);
     if (boss.chairTime > 0) {
         boss.chairTime = Math.max(0, boss.chairTime - dt);
     } else if (distance >= boss.nextChair && feverTimer <= 0 && boss.stunTimer <= 0
@@ -1553,7 +1553,7 @@ function update(dt) {
     const prevLap = Math.floor(distance / LAP_DISTANCE);
     distance += currentSpeedM * dt;
     const newLap = Math.floor(distance / LAP_DISTANCE);
-    player.runCycle += Math.min(17, currentSpeedM * 1.15) * dt;
+    player.runCycle += Math.min(12.45, 6.45 + currentSpeedM * .385) * dt;
 
     // 3. 300m 改札突破 → エンドレス周回（DAY UP！）
     if (newLap > prevLap) {
@@ -1577,9 +1577,9 @@ function update(dt) {
     if (newZone !== currentZone) {
         currentZone = newZone;
         if (currentZone === 1) {
-            showZoneCutIn(`廊下へ`);
+            showZoneCutIn(currentDay === 1 ? '廊下　人事も合流' : currentDay === 2 ? '廊下　経理も合流' : '廊下へ');
         } else if (currentZone === 2) {
-            showZoneCutIn(`改札まで100m`);
+            showZoneCutIn(currentDay === 1 ? '総務も参戦　あと100m' : currentDay === 2 ? '監査も参戦　あと100m' : '改札まで100m');
             if (feverTimer <= 0) sfx.startBGM('rush');
         }
     }
@@ -2831,11 +2831,10 @@ function drawGossipCaption(y) {
 
 // 鬼気迫る上司軍団（DAY 1: 部長 / DAY 2: ＋課長 / DAY 3+: ＋専務の3人社畜トレイン！）
 // 3Dモデルを固定カメラで描き出した2.5Dキャラクター素材。
-const CHARACTER_CELL = 256;
 const CHARACTER_COLUMNS = 6;
-const RUN_FRAME_COUNT = 12;
+const RUN_FRAME_COUNT = 24;
 const PLAYER_POSE = { jumpUp: 24, jumpDown: 25, slide: 26, guard: 27 };
-const BOSS_POSE = { jumpUp: 36, jumpDown: 37, slide: 38, windup: 39, release: 40 };
+const BOSS_POSE = { jumpUp: 72, jumpDown: 73, slide: 74, windup: 75, release: 76 };
 
 function loadCharacterSheet(file) {
     const image = new Image();
@@ -2846,7 +2845,7 @@ function loadCharacterSheet(file) {
 const employeeSheet = loadCharacterSheet('./models/employee_sprites.webp');
 const chairRider = loadCharacterSheet('./models/chair_rider.webp');
 const copierRider = loadCharacterSheet('./models/copier_rider.webp');
-const bossSheet = loadCharacterSheet('./models/boss_sprites.png');
+const bossSheet = loadCharacterSheet('./models/boss_sprites.webp');
 
 function characterSheetReady(sheet) {
     return sheet.complete && sheet.naturalWidth > 0;
@@ -2857,17 +2856,20 @@ function runFrame(phase, count = RUN_FRAME_COUNT) {
     return Math.floor((progress - Math.floor(progress)) * count);
 }
 
-function drawCharacterFrame(sheet, frame, size) {
+function drawCharacterFrame(sheet, frame, size, index = -1) {
     const cell = sheet.naturalWidth / CHARACTER_COLUMNS;
     const sx = (frame % CHARACTER_COLUMNS) * cell;
     const sy = Math.floor(frame / CHARACTER_COLUMNS) * cell;
     // Blender側のアトラスで指定した足元アンカー（下から0.265m）。
     const anchorY = 0.5 + 0.96 / 2.45;
     ctx.save();
-    ctx.shadowColor = rearView ? '#ffbd671f' : 'rgba(255,245,209,.85)';
-    ctx.shadowBlur = office.quality ? Math.min(5, 1.4 * canvas.width / W) : 0;
-    ctx.drawImage(sheet, sx, sy, cell, cell,
-        -size / 2, -size * anchorY, size, size);
+    ctx.imageSmoothingQuality='medium';
+    if (rearView || pursuit.team[index]?.dye) {
+        const lit=pursuit.light(sheet,sx,sy,cell,index);
+        ctx.drawImage(lit,-size/2,-size*anchorY,size,size);
+    } else {
+        ctx.drawImage(sheet,sx,sy,cell,cell,-size/2,-size*anchorY,size,size);
+    }
     ctx.restore();
 }
 
@@ -2986,21 +2988,14 @@ function drawBossSquad(leadX, groundY) {
     const gapPx = Math.max(0, player.x - leadX - 30);
     const danger = Math.max(0, Math.min(1, 1 - gapPx / 120));
 
-    // DAY 3以降：専務（最後尾）
-    if (currentDay >= 3 && gameState !== STATE.TITLE) {
-        drawSingleBoss(leadX - 76, groundY, '#4c1d95', '#f59e0b', '専務', 0.94, danger, 2.1, 2);
-    }
-    // DAY 2以降：課長（2番手）
-    if (currentDay >= 2 && gameState !== STATE.TITLE) {
-        drawSingleBoss(leadX - 40, groundY, '#0f172a', '#38bdf8', '課長', 0.96, danger, 1.1, 1);
-    }
+    pursuit.side(leadX, groundY, danger);
     // 先頭：鬼の部長（常に画面左側から猛追！）
     drawSingleBoss(leadX, groundY, '#1e293b', '#ef4444', '部長', 1.05 + danger * 0.14, danger, 0, 0);
 }
 
-function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, danger, phaseOffset, variant) {
+function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, danger, phaseOffset, variant, index = 0) {
     if (bx < -70) return;
-    const isLeader = variant === 0;
+    const isLeader = index === 0;
     const showAction = isLeader && gameState !== STATE.TITLE;
     const stunned = showAction && bossChaser.stunTimer > 0;
     const sheet = rearView && characterSheetReady(laneRun.boss) ? laneRun.boss : bossSheet;
@@ -3009,7 +3004,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     ctx.translate(bx, groundY);
     ctx.scale(scale, scale);
 
-    const phase = bossChaser.runPhase + phaseOffset;
+    const phase = bossChaser.runPhase * pursuit.team[index].rate + phaseOffset;
     const bounce = Math.abs(Math.sin(phase)) * 2.6;
     const leg = Math.sin(phase) * 13;
     const jumping = showAction && bossChaser.dodge === 'jump';
@@ -3047,14 +3042,15 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     } else if (hasSprite) {
         const stride = stunned ? 2 : runFrame(phase);
         let frame = variant * RUN_FRAME_COUNT + stride;
-        if (showAction && !stunned && bossSheet.naturalHeight >= 7 * CHARACTER_CELL) {
+        if (showAction && !stunned) {
             if (jumping) frame = jumpProgress < 0.50 ? BOSS_POSE.jumpUp : BOSS_POSE.jumpDown;
             else if (sliding) frame = BOSS_POSE.slide;
             else if (bossChaser.throwWindup > 0) frame = BOSS_POSE.windup;
             else if (bossChaser.throwRelease > 0) frame = BOSS_POSE.release;
         }
         if (rearView) castShadow(sheet, frame, 125, lift);
-        drawCharacterFrame(sheet, frame, 125);
+        if (rearView && frame<BOSS_POSE.jumpUp && !stunned) pursuit.sole(frame,125,lift);
+        drawCharacterFrame(sheet, frame, 125, index);
         if (frame === BOSS_POSE.windup && characterSheetReady(officePropsSheet)) {
             ctx.save();
             ctx.translate(-13, -59);
@@ -3162,7 +3158,7 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
     }
 
     ctx.restore();
-    if (!rearView && currentDay > 1) {
+    if (!rearView && currentDay > 1 && (isLeader || (index%3===0 && bx>18))) {
         ctx.fillStyle = '#162034';
         const roleY = hasSprite ? 4 : -42 - bounce;
         ctx.fillRect(-16, roleY, 32, 13);
@@ -3204,7 +3200,9 @@ function drawPlayer(px, py, groundY) {
         ctx.translate(px,py);
         if (feverTimer > 0) castShadow(copierRider,0,144,0,4);
         else if (selectedForm !== 'roll' && selectedForm !== 'beast') {
-            castShadow(laneRun.employee,playerFrame(),120,groundY-py);
+            const frame=playerFrame();
+            castShadow(laneRun.employee,frame,120,groundY-py);
+            if(frame<PLAYER_POSE.jumpUp) pursuit.sole(frame,120,groundY-py);
         }
         ctx.restore();
     } else {
@@ -3239,6 +3237,10 @@ function drawPlayer(px, py, groundY) {
         ctx.translate(0, -39);
         ctx.rotate(Math.max(-1, Math.min(1,player.vy/610)) * (rearView ? .035 : -.089));
         ctx.translate(0, 39);
+    }
+    if (rearView && motionOK.matches && !player.isSliding && selectedForm!=='roll' && selectedForm!=='beast') {
+        // Lean into lane changes, pivoting about the supporting foot.
+        ctx.rotate((laneRun.position-laneRun.chaser)*.145);
     }
     transformPlayer(player.isSliding, gameTime * 16);
 
@@ -3384,6 +3386,7 @@ window.onload = function () {
     requestAnimationFrame(gameLoop);
 };
 </script>
+<script src="./pursuit.js"></script>
 <script src="./lane-run.js"></script>
 <script src="./run-feedback.js"></script>
 <script src="./cockpit.js"></script>

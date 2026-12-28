@@ -161,10 +161,8 @@ const laneRun = {
             + (1 - motor) * ((tall ? .895 : .98) - .145 * danger + retreat));
         const bx = x(this.chaser * .77 + this.chairOffset, 1);
         const scale = unit * (tall ? 1.13 + .15 * motor : 1.16);
-        if (currentDay >= 3) drawSingleBoss(bx - step * .61, chaseY + 42 * unit, '', '', '専務', scale, danger, 2, 2);
-        if (currentDay >= 2) drawSingleBoss(bx + step * .743, chaseY + 29 * unit, '', '', '課長', scale, danger, 1, 1);
-        drawSingleBoss(bx, chaseY, '#162034', '#f33', '部長', scale, danger, 0, 0);
-        drawDecoy(px, feet - lift - 39 * unit, bx, chaseY - 70 * unit, unit);
+        const leader=pursuit.rear(scene,bx,chaseY,scale,danger,motor,tall);
+        drawDecoy(px, feet - lift - 39 * unit, leader.x, leader.y - 70 * unit, unit);
 
         if (this.coinPulse > 0) {
             ctx.save();
