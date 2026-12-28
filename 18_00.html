@@ -1040,6 +1040,7 @@ function startGame() {
     ];
     spawnTimer = rearView ? .75 : 2.4;
     laneRun.reset();
+    antics.reset();
     resetRunFeedback();
     guardFX.start = guardFX.end = guardFX.impact = -5;
     clearInputs();
@@ -1356,7 +1357,7 @@ function updateBossActions(dt, danger, groundY) {
     boss.runPhase += dt * (8.45 + Math.min(1.62, (getDaySpeedMult() - .86) * 2.6) + danger * 1.23);
     if (boss.chairTime > 0) {
         boss.chairTime = Math.max(0, boss.chairTime - dt);
-    } else if (distance >= boss.nextChair && feverTimer <= 0 && boss.stunTimer <= 0
+    } else if (distance >= boss.nextChair && !antics.auditInProgress() && feverTimer <= 0 && boss.stunTimer <= 0
             && !boss.throwWindup && !activeBossPaper() && !boss.dodge) {
         boss.chairTime = 8;
         boss.chairCount++;
@@ -1426,7 +1427,7 @@ function updateBossActions(dt, danger, groundY) {
     }
 
     const difficulty = DIFFICULTIES[selectedDifficulty];
-    if (!difficulty.bossThrowsPaper || boss.throwCooldown > 0 || boss.throwRelease > 0 || activeBossPaper()) return;
+    if (antics.busy() || !difficulty.bossThrowsPaper || boss.throwCooldown > 0 || boss.throwRelease > 0 || activeBossPaper()) return;
     const runSpeed = difficulty.baseSpeed * getDaySpeedMult();
     const gateBuffer = (BOSS_THROW_WINDUP + BOSS_THROW_FLIGHT + 0.65) * runSpeed;
     if (player.x - boss.x < 88 || distance % LAP_DISTANCE > LAP_DISTANCE - gateBuffer) return;
@@ -1617,6 +1618,8 @@ function update(dt) {
         triggerGameOver();
         return;
     }
+
+    antics.tick(dt);
 
     // 5. プレイヤーのジャンプ＆スライディング物理
     if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
@@ -1928,12 +1931,15 @@ function updateHUD() {
         bossChaser.wasClose = true;
         bossChaser.reactionTime = 1.25;
     }
+    const quip = antics.line();
     if (feverTimer <= 5 && feverTimer > 4.28) {
         setBossReaction('paper');
     } else if (feverTimer <= 4.28 && feverTimer > 2.85) {
         setBossReaction('stamp');
     } else if (pass.usedAt + 1.45 > playTime) {
         setBossReaction('decoy');
+    } else if (quip) {
+        setBossReaction('antics', quip);
     } else if (bossChaser.stunTimer > 0.45) {
         setBossReaction('hit');
     } else if (feverTimer <= 0 && gapPx < 82 && bossChaser.reactionTime > 0) {
@@ -1945,8 +1951,10 @@ function updateHUD() {
     }
 }
 
-function setBossReaction(mood) {
-    if (bossReaction.dataset.mood === mood) return;
+function setBossReaction(mood, line) {
+    if (bossReaction.dataset.mood === mood && (!line || bossReactionText.textContent === line[1])) return;
+    if (line) bossReaction.dataset.speaker=line[0];
+    else delete bossReaction.dataset.speaker;
     bossReaction.dataset.mood = mood;
     bossReaction.hidden = !mood;
     if (!mood) return;
@@ -1954,7 +1962,9 @@ function setBossReaction(mood) {
         bossReaction.getAnimations().forEach(a => a.cancel());
         bossReaction.animate([{opacity:0, translate:'-20px'}, {opacity:1, translate:'0'}], { duration:165 });
     }
-    if (mood === 'talk') {
+    if (line) {
+        bossReactionText.textContent = line[1];
+    } else if (mood === 'talk') {
         bossReactionText.textContent = bossChaser.shoutText;
     } else if (mood === 'decoy') {
         bossReactionText.textContent = '社員証だけ帰社。';
@@ -2089,6 +2099,7 @@ function drawSideView() {
 
     // 3. 床
     drawFloor(groundY, worldScroll, lapDist);
+    antics.air(null);
     drawBestLine(groundY);
 
     // 4. 残像
@@ -2111,6 +2122,7 @@ function drawSideView() {
     // 7. 背後から猛追する上司軍団（タイトル画面でもデモ追走！）
     const chaserX = bossChaser.x;
     drawBossSquad(chaserX, groundY);
+    antics.paint(null);
 
     // 8. 主人公
     drawPlayer(player.x, groundY - player.y, groundY);
@@ -2994,13 +3006,15 @@ function drawBossSquad(leadX, groundY) {
 }
 
 function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, danger, phaseOffset, variant, index = 0) {
-    if (bx < -70) return;
+    const alpha = antics.opacity(index,bx,groundY,scale);
+    if (!alpha || bx < -70) return;
     const isLeader = index === 0;
     const showAction = isLeader && gameState !== STATE.TITLE;
     const stunned = showAction && bossChaser.stunTimer > 0;
     const sheet = rearView && characterSheetReady(laneRun.boss) ? laneRun.boss : bossSheet;
     const hasSprite = characterSheetReady(sheet);
     ctx.save();
+    ctx.globalAlpha *= alpha;
     ctx.translate(bx, groundY);
     ctx.scale(scale, scale);
 
@@ -3047,11 +3061,12 @@ function drawSingleBoss(bx, groundY, suitColor, tieColor, roleLabel, scale, dang
             else if (sliding) frame = BOSS_POSE.slide;
             else if (bossChaser.throwWindup > 0) frame = BOSS_POSE.windup;
             else if (bossChaser.throwRelease > 0) frame = BOSS_POSE.release;
+            else if (antics.throwFrame() >= 0) frame = antics.throwFrame();
         }
         if (rearView) castShadow(sheet, frame, 125, lift);
         if (rearView && frame<BOSS_POSE.jumpUp && !stunned) pursuit.sole(frame,125,lift);
         drawCharacterFrame(sheet, frame, 125, index);
-        if (frame === BOSS_POSE.windup && characterSheetReady(officePropsSheet)) {
+        if (frame === BOSS_POSE.windup && bossChaser.throwWindup && characterSheetReady(officePropsSheet)) {
             ctx.save();
             ctx.translate(-13, -59);
             ctx.rotate(-0.26);
@@ -3386,6 +3401,9 @@ window.onload = function () {
     requestAnimationFrame(gameLoop);
 };
 </script>
+<script src="./executive.js"></script>
+<script src="./audit.js"></script>
+<script src="./antics.js"></script>
 <script src="./pursuit.js"></script>
 <script src="./lane-run.js"></script>
 <script src="./run-feedback.js"></script>

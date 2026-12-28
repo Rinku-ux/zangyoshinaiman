@@ -49,6 +49,23 @@ const laneRun = {
         }
     },
 
+    drawRunner(px, feet, lift, unit, step) {
+        ctx.save();
+        ctx.translate(px, feet);
+        ctx.scale(unit, unit);
+        for (const ghost of afterimages) {
+            if (!characterSheetReady(this.employee)) break;
+            ctx.save();
+            ctx.globalAlpha = ghost.life * 1.45;
+            ctx.translate((ghost.lane - this.position) * step / unit, (playTime - ghost.time) * 180 - ghost.height * .68);
+            transformPlayer(ghost.sliding, ghost.angle);
+            drawCharacterFrame(this.employee, ghost.frame, 120);
+            ctx.restore();
+        }
+        drawPlayer(0, -lift / unit, 0);
+        ctx.restore();
+    },
+
     update(dt) {
         this.position += (this.target - this.position) * (1 - Math.exp(-22 * dt));
         this.camera += (this.position * .19 - this.camera) * (1 - Math.exp(-10 * dt));
@@ -69,7 +86,10 @@ const laneRun = {
                 this.coinPulse = .19;
                 bonusScore += 25;
                 sfx.playCombo(coin.index + 1);
-            } else if (gap < -160) this.coins.splice(i, 1);
+            } else if (gap < -160) {
+                antics.miss();
+                this.coins.splice(i, 1);
+            }
         }
     },
 
@@ -92,6 +112,7 @@ const laneRun = {
             office.hide();
             drawCorridor(scene);
         }
+        antics.air(scene);
         drawBestLine(feet, scene);
 
         const layers = [];
@@ -138,21 +159,6 @@ const laneRun = {
 
         const px = x(this.position, 1);
         const lift = player.y * unit * .68;
-        ctx.save();
-        ctx.translate(px, feet);
-        ctx.scale(unit, unit);
-        for (const ghost of afterimages) {
-            if (!characterSheetReady(this.employee)) break;
-            ctx.save();
-            ctx.globalAlpha = ghost.life * 1.45;
-            ctx.translate((ghost.lane - this.position) * step / unit, (playTime - ghost.time) * 180 - ghost.height * .68);
-            transformPlayer(ghost.sliding, ghost.angle);
-            drawCharacterFrame(this.employee, ghost.frame, 120);
-            ctx.restore();
-        }
-        drawPlayer(0, -lift / unit, 0);
-        ctx.restore();
-
         const gap = player.x - bossChaser.x;
         const danger = Math.max(0, Math.min(1, (140 - gap) / 105));
         const motor = Math.min(1, Math.max(0, Math.min(8 - bossChaser.chairTime, bossChaser.chairTime) * 3));
@@ -161,7 +167,13 @@ const laneRun = {
             + (1 - motor) * ((tall ? .895 : .98) - .145 * danger + retreat));
         const bx = x(this.chaser * .77 + this.chairOffset, 1);
         const scale = unit * (tall ? 1.13 + .15 * motor : 1.16);
-        const leader=pursuit.rear(scene,bx,chaseY,scale,danger,motor,tall);
+        // Large props can cross the player during an audit. Keep the player
+        // silhouette and shield in front for these scenes only.
+        const auditFirst = antics.auditInProgress();
+        if (!auditFirst) this.drawRunner(px, feet, lift, unit, step);
+        const leader = pursuit.rear(scene, bx, chaseY, scale, danger, motor, tall);
+        antics.paint(scene);
+        if (auditFirst) this.drawRunner(px, feet, lift, unit, step);
         drawDecoy(px, feet - lift - 39 * unit, leader.x, leader.y - 70 * unit, unit);
 
         if (this.coinPulse > 0) {
